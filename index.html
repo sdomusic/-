@@ -497,6 +497,10 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></svg>
           <span class="tab-label">台账录入</span>
         </button>
+        <button type="button" class="tab-btn" data-tab="yearly" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          <span class="tab-label">历年收益</span>
+        </button>
         <button type="button" class="tab-btn" data-tab="tools" aria-selected="false">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
           <span class="tab-label">备份与工具</span>
@@ -560,27 +564,6 @@
           <div id="account-summary-cards" class="acct-cards-grid flex-1"></div>
         </div>
       </div>
-      <!-- Multi-Year Summary & Grand Total -->
-      <div class="card">
-        <div class="flex flex-wrap items-center justify-between" style="margin-bottom:14px;gap:8px;">
-          <div>
-            <h2 class="chart-title">历年净收入与累计总和</h2>
-            <p class="chart-sub" style="margin-bottom:0;">汇总已录入的所有年份收支数据，点击年份可快速切换看板</p>
-          </div>
-        </div>
-        <div class="table-scroll">
-          <table class="ledger-table">
-            <thead>
-              <tr>
-                <th>年份</th>
-                <th class="text-right">实际净收入 (含返点)</th>
-              </tr>
-            </thead>
-            <tbody id="yearly-summary-tbody"></tbody>
-            <tfoot id="yearly-summary-tfoot"></tfoot>
-          </table>
-        </div>
-      </div>
     </section>
 
     <!-- TAB 2: LEDGER & DATA ENTRY -->
@@ -621,7 +604,31 @@
       </div>
     </section>
 
-    <!-- TAB 3: BACKUP & TOOLS -->
+        <!-- TAB 3: YEARLY SUMMARY -->
+    <section id="panel-yearly" class="section-stack hidden">
+      <div class="card">
+        <div class="flex flex-wrap items-center justify-between" style="margin-bottom:14px;gap:8px;">
+          <div>
+            <h2 class="chart-title">历年实际净收入汇总</h2>
+            <p class="chart-sub" style="margin-bottom:0;">统计各年度实际净收入（含马登返点），点击年份可快速跳转查看该年看板</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>年份</th>
+                <th class="text-right">实际净收入 (含返点)</th>
+              </tr>
+            </thead>
+            <tbody id="yearly-summary-tbody"></tbody>
+            <tfoot id="yearly-summary-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: BACKUP & TOOLS -->
     <section id="panel-tools" class="section-stack hidden">
       <div>
         <!-- Import / Export & Reset -->
@@ -1478,11 +1485,12 @@
       document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.setAttribute('aria-selected', btn.dataset.tab === tabName ? 'true' : 'false');
       });
-      ['dashboard', 'ledger', 'tools'].forEach(p => {
+      ['dashboard', 'ledger', 'yearly', 'tools'].forEach(p => {
         document.getElementById(`panel-${p}`).classList.toggle('hidden', p !== tabName);
       });
       if (tabName === 'dashboard') renderDashboard();
       if (tabName === 'ledger') renderLedger();
+      if (tabName === 'yearly') renderYearlySummary();
     }
 
     function refreshAll() {
@@ -1502,7 +1510,8 @@
       if (!btn) return;
       appState.activeYear = btn.dataset.year;
       refreshAll();
-      showToast(`已切换至 ${appState.activeYear} 年台账`);
+      switchTab('dashboard');
+      showToast(`已切换至 ${appState.activeYear} 年看板`);
     });
 
     document.getElementById('year-select').addEventListener('change', e => {
