@@ -80,9 +80,7 @@ def init_db():
             PRIMARY KEY (year, month, account_name)
         )
     """)
-    cur.execute("SELECT COUNT(*) FROM year_accounts")
-    if cur.fetchone()[0] == 0:
-        write_state_to_db(conn, {"activeYear": "2026", "years": {"2026": DEFAULT_2026}})
+    # Truly empty initial state; user imports Excel or creates years manually
     conn.commit()
     conn.close()
 
@@ -117,7 +115,7 @@ def read_state_from_db():
     cur = conn.cursor()
     cur.execute("SELECT value FROM app_meta WHERE key = 'activeYear'")
     row = cur.fetchone()
-    active_year = row[0] if row else "2026"
+    active_year = row[0] if row else ""
 
     cur.execute("SELECT year, account_name FROM year_accounts ORDER BY year, sort_order")
     years = {}
@@ -137,8 +135,8 @@ def read_state_from_db():
             years[year]["months"][month]["rows"].append({"account": acct, "gross": gross, "spend": spend})
 
     conn.close()
-    if active_year not in years and years:
-        active_year = sorted(years.keys())[0]
+    if active_year not in years:
+        active_year = sorted(years.keys())[0] if years else ""
     return {"activeYear": active_year, "years": years}
 
 

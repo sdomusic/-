@@ -834,25 +834,22 @@
     const MONTHS = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
     const ACCOUNT_COLORS = ['#4f46e5', '#059669', '#d97706', '#e11d48', '#0284c7', '#7c3aed'];
 
-    const DEFAULT_2026 = {
-      accounts: ['示例账号'],
-      months: Object.fromEntries(MONTHS.map(m => [m, { rebate: null, rows: [{ account: '示例账号', gross: null, spend: null }] }]))
+    const EMPTY_YEAR_DATA = {
+      accounts: [],
+      months: Object.fromEntries(MONTHS.map(m => [m, { rebate: null, rows: [] }]))
     };
 
     let appState = loadState();
     let charts = { trend: null, roi: null, mix: null };
 
     function getActiveData() {
-      return appState.years[appState.activeYear];
+      return (appState.activeYear && appState.years[appState.activeYear])
+        ? appState.years[appState.activeYear]
+        : JSON.parse(JSON.stringify(EMPTY_YEAR_DATA));
     }
 
     function cloneDefaultState() {
-      return {
-        activeYear: '2026',
-        years: {
-          '2026': JSON.parse(JSON.stringify(DEFAULT_2026))
-        }
-      };
+      return { activeYear: '', years: {} };
     }
 
     function loadState() {
@@ -860,7 +857,7 @@
         const rawV2 = localStorage.getItem(STORAGE_KEY_V2);
         if (rawV2) {
           const parsed = JSON.parse(rawV2);
-          if (parsed && parsed.years && parsed.activeYear && parsed.years[parsed.activeYear]) {
+          if (parsed && parsed.years && typeof parsed.activeYear === "string") {
             return parsed;
           }
         }
@@ -912,7 +909,7 @@
         const res = await fetch('/api/state');
         if (res.ok) {
           const data = await res.json();
-          if (data && data.years && data.activeYear) {
+          if (data && data.years && typeof data.activeYear === "string") {
             appState = data;
             useServerDb = true;
             updateDbBadge(true);
@@ -961,8 +958,13 @@
       const state = getActiveData();
       const yearSel = document.getElementById('year-select');
       const sortedYears = Object.keys(appState.years).sort();
-      yearSel.innerHTML = sortedYears.map(y => `<option value="${y}">${y} 年</option>`).join('');
-      yearSel.value = appState.activeYear;
+      if (sortedYears.length === 0) {
+        yearSel.innerHTML = '<option value="">暂无年度</option>';
+        yearSel.value = '';
+      } else {
+        yearSel.innerHTML = sortedYears.map(y => `<option value="${y}">${y} 年</option>`).join('');
+        yearSel.value = appState.activeYear || sortedYears[0];
+      }
 
       const acctOpts = ['<option value="ALL">全部账号</option>']
         .concat(state.accounts.map(a => `<option value="${a}">${a}</option>`)).join('');
@@ -1105,7 +1107,7 @@
       const totalActual = totalNet + totalRebate;
 
       const kpis = [
-        { label: '毛收入合计', val: fmtMoney(totalGross), sub: acctFilter === 'ALL' ? `${appState.activeYear}年全部账号` : acctFilter, cls: '' },
+        { label: '毛收入合计', val: fmtMoney(totalGross), sub: appState.activeYear ? (acctFilter === 'ALL' ? `${appState.activeYear}年全部账号` : acctFilter) : '请先导入 Excel 或新建年度', cls: '' },
         { label: '投流费用合计', val: fmtMoney(totalSpend), sub: '广告消耗总计', cls: '' },
         { label: '直接净收入', val: fmtMoney(totalNet), sub: '毛收入 - 投流', cls: totalNet >= 0 ? 'c-indigo' : 'c-rose' },
         { label: '直接 / 综合 ROI', val: combinedRoi ? `${overallRoi} / ${combinedRoi}` : overallRoi, sub: combinedRoi ? '直接ROI / 含返点综合ROI' : '毛收入 / 投流费用', cls: Number(overallRoi) >= 1.5 ? 'c-emerald' : 'c-amber' },
@@ -1225,7 +1227,11 @@
       }
 
       const allNetSum = Object.values(acctTotals).reduce((acc, v) => acc + Math.max(0, v.net), 0);
-      document.getElementById('account-summary-cards').innerHTML = state.accounts.map((acct, idx) => {
+      const acctCardsEl = document.getElementById('account-summary-cards');
+      if (state.accounts.length === 0) {
+        acctCardsEl.innerHTML = '<div style="grid-column:1/-1;padding:32px;text-align:center;color:#94a3b8;font-size:13px;border:1px dashed #cbd5e1;border-radius:12px;">暂无年度与账号数据，请点击顶部「新建年度」或前往「备份与工具」导入 Excel 表格。</div>';
+      } else {
+        acctCardsEl.innerHTML = state.accounts.map((acct, idx) => {
         const st = acctTotals[acct] || { gross: 0, spend: 0, net: 0, months: 0 };
         const roi = st.spend > 0 ? (st.gross / st.spend).toFixed(2) : '—';
         const share = allNetSum > 0 ? Math.round((Math.max(0, st.net) / allNetSum) * 100) : 0;
@@ -1256,6 +1262,7 @@
           </div>
         `;
       }).join('');
+      }
       renderYearlySummary();
     }
 
@@ -1268,7 +1275,9 @@
       const sortedYears = Object.keys(appState.years).sort();
       let grandActual = 0;
 
-      tbody.innerHTML = sortedYears.map(y => {
+      tbody.innerHTML = sortedYears.length === 0
+        ? '<tr><td colspan="2" class="text-center" style="padding:28px;color:#94a3b8;">暂无年度数据，请先在「备份与工具」导入 Excel 或新建年度</td></tr>'
+        : sortedYears.map(y => {
         const yData = appState.years[y];
         let yGross = 0, ySpend = 0, yRebate = 0;
         MONTHS.forEach(m => {
@@ -1408,6 +1417,7 @@
     }
 
     function openEntryModal(month) {
+      if (!appState.activeYear || !appState.years[appState.activeYear]) { showToast("请先新建年度或导入 Excel"); return; }
       document.getElementById('modal-month-select').value = month || '12月';
       renderEntryModalFields();
       document.getElementById('entry-modal').classList.remove('hidden');
@@ -1553,6 +1563,7 @@
     });
 
     document.getElementById('btn-add-account').addEventListener('click', () => {
+      if (!appState.activeYear || !appState.years[appState.activeYear]) { showToast('请先新建年度或导入 Excel'); return; }
       document.getElementById('new-account-name').value = '';
       document.getElementById('account-modal').classList.remove('hidden');
     });
@@ -1577,6 +1588,7 @@
     });
 
     document.getElementById('btn-manage-accounts').addEventListener('click', () => {
+      if (!appState.activeYear || !appState.years[appState.activeYear]) { showToast('请先新建年度或导入 Excel'); return; }
       renderManageAccountsList();
       document.getElementById('manage-accounts-modal').classList.remove('hidden');
     });
@@ -1602,8 +1614,8 @@
     });
 
     document.getElementById('btn-add-year').addEventListener('click', () => {
-      const maxYear = Math.max(...Object.keys(appState.years).map(Number));
-      document.getElementById('new-year-input').value = maxYear + 1;
+      const keys = Object.keys(appState.years).map(Number);
+      document.getElementById('new-year-input').value = keys.length ? Math.max(...keys) + 1 : new Date().getFullYear();
       document.getElementById('year-modal').classList.remove('hidden');
     });
     const closeYearModal = () => document.getElementById('year-modal').classList.add('hidden');
@@ -1652,7 +1664,7 @@
       } else {
         hint.style.background = '#ecfdf5';
         hint.style.color = '#059669';
-        hint.textContent = `将自动新建「${y} 年」台账并导入，不会影响现有的 ${appState.activeYear} 年数据。`;
+        hint.textContent = appState.activeYear ? `将自动新建「${y} 年」台账并导入，不会影响现有的 ${appState.activeYear} 年数据。` : `将自动新建「${y} 年」台账并导入。`;
       }
     }
 
@@ -1738,7 +1750,7 @@
           // Detect 4-digit year from filename or sheet name
           const mFile = file.name.match(/(20\d{2})/);
           const mSheet = sheetName.match(/(20\d{2})/);
-          const detectedYear = (mFile && mFile[1]) || (mSheet && mSheet[1]) || appState.activeYear;
+          const detectedYear = (mFile && mFile[1]) || (mSheet && mSheet[1]) || appState.activeYear || String(new Date().getFullYear());
 
           pendingXlsxImport = {
             fileName: file.name,
