@@ -1,0 +1,93 @@
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f2f5f8;
+  --surface: #ffffff;
+  --text: #141a22;
+  --dim: #6b7686;
+  --border: #e2e8f0;
+  --accent: #6d5df6;
+  --accent-strong: #5a4ae0;
+  --on-accent: #ffffff;
+  --green: #07976a;
+  --purple-soft: #efedff;
+  --green-soft: #e2f5ec;
+  --header: rgba(255, 255, 255, 0.94);
+  --tab-track: #edf1f5;
+  --radius: 16px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --surface: #161c25;
+    --text: #edf1f7;
+    --dim: #98a4b5;
+    --border: #26303f;
+    --accent: #7c6cf5;
+    --accent-strong: #8b7fff;
+    --on-accent: #ffffff;
+    --green: #2fbf8f;
+    --purple-soft: #262052;
+    --green-soft: #123528;
+    --header: rgba(18, 24, 33, 0.94);
+    --tab-track: #1e2733;
+  }
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+  select, input { color: var(--text); }
+  select:focus-visible, input:focus-visible, button:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    outline-offset: 1px;
+  }
+}
+
+body {
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+}
+.num { font-variant-numeric: tabular-nums; }
+
+/* 白色大圆角卡片：细边框 + 轻阴影 */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 10px 28px -20px rgba(16, 24, 40, 0.22);
+}
+.panel-highlight {
+  background: var(--purple-soft);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
+}

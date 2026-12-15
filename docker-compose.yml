@@ -1,15 +1,18 @@
 services:
   workbench:
-    build: .
+    image: ghcr.io/sdomusic/account-workbench:latest
     container_name: account-workbench
     restart: unless-stopped
-    ports:
-      - "8765:8765"
+    env_file:
+      - path: .env
+        required: false
     environment:
-      - TZ=Asia/Shanghai
-      # 也可以直接在网页「测算与工具」里配置并保存到数据库
-      - TG_BOT_TOKEN=${TG_BOT_TOKEN:-}
-      - TG_CHAT_ID=${TG_CHAT_ID:-}
-      - BACKUP_TIME=${BACKUP_TIME:-03:00}
+      PORT: "${PORT:-8787}"
+      DATA_DIR: /data
+      TZ: "${TZ:-Asia/Shanghai}"
+      HTTP_PROXY: "${HTTP_PROXY:-http://192.168.2.3:7893}"
+      HTTPS_PROXY: "${HTTPS_PROXY:-http://192.168.2.3:7893}"
+    ports:
+      - "${PORT:-8787}:${PORT:-8787}"
     volumes:
-      - ./data:/app/data
+      - /srv/docker/account-workbench/data:/data
