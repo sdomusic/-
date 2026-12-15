@@ -499,7 +499,7 @@
         </button>
         <button type="button" class="tab-btn" data-tab="tools" aria-selected="false">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
-          <span class="tab-label">测算与工具</span>
+          <span class="tab-label">备份与工具</span>
         </button>
       </nav>
     </div>
@@ -600,75 +600,9 @@
       </div>
     </section>
 
-    <!-- TAB 3: SIMULATOR & TOOLS -->
+    <!-- TAB 3: BACKUP & TOOLS -->
     <section id="panel-tools" class="section-stack hidden">
-      <div class="charts-row-2">
-        <!-- Simulator -->
-        <div class="card flex flex-col" style="gap:16px;">
-          <div>
-            <h2 style="font-size:16px;font-weight:700;margin:0;">月度收支与返点测算器</h2>
-            <p style="font-size:12px;color:#64748b;margin:4px 0 0;">模拟不同投流预算、ROI 与返点比例下的最终实际收入，支持一键写入指定月份</p>
-          </div>
-
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <div>
-              <label for="sim-month" style="display:block;font-size:12px;font-weight:500;color:#475569;margin-bottom:4px;">目标月份</label>
-              <select id="sim-month" class="select-ctrl w-full"></select>
-            </div>
-            <div>
-              <label for="sim-account" style="display:block;font-size:12px;font-weight:500;color:#475569;margin-bottom:4px;">目标账号</label>
-              <select id="sim-account" class="select-ctrl w-full"></select>
-            </div>
-          </div>
-
-          <div>
-            <div class="flex justify-between" style="font-size:12px;font-weight:500;margin-bottom:4px;">
-              <span>预计投流费用</span>
-              <span id="sim-spend-val" class="tabular-nums c-indigo" style="font-weight:700;">¥20,000</span>
-            </div>
-            <input id="sim-spend" type="range" min="1000" max="60000" step="500" value="20000" class="w-full" />
-          </div>
-
-          <div>
-            <div class="flex justify-between" style="font-size:12px;font-weight:500;margin-bottom:4px;">
-              <span>预期直接 ROI (毛收入 / 投流)</span>
-              <span id="sim-roi-val" class="tabular-nums c-indigo" style="font-weight:700;">1.25</span>
-            </div>
-            <input id="sim-roi" type="range" min="0.8" max="4.0" step="0.05" value="1.25" class="w-full" />
-          </div>
-
-          <div>
-            <div class="flex justify-between" style="font-size:12px;font-weight:500;margin-bottom:4px;">
-              <span>马登返投流比例 (按投流费用 %)</span>
-              <span id="sim-rebate-rate-val" class="tabular-nums c-emerald" style="font-weight:700;">22%</span>
-            </div>
-            <input id="sim-rebate-rate" type="range" min="0" max="40" step="1" value="22" class="w-full" />
-          </div>
-
-          <div class="sim-box">
-            <div>
-              <div style="font-size:11px;color:#64748b;">预计毛收入</div>
-              <div id="sim-out-gross" class="tabular-nums" style="font-size:15px;font-weight:700;margin-top:2px;">¥25,000</div>
-            </div>
-            <div>
-              <div style="font-size:11px;color:#64748b;">直接净收入</div>
-              <div id="sim-out-net" class="tabular-nums" style="font-size:15px;font-weight:700;margin-top:2px;">¥5,000</div>
-            </div>
-            <div>
-              <div style="font-size:11px;color:#64748b;">预计返点</div>
-              <div id="sim-out-rebate" class="tabular-nums c-emerald" style="font-size:15px;font-weight:700;margin-top:2px;">¥4,400</div>
-            </div>
-            <div>
-              <div style="font-size:11px;color:#64748b;">综合ROI / 贡献</div>
-              <div id="sim-out-total" class="tabular-nums c-indigo" style="font-size:15px;font-weight:700;margin-top:2px;">¥9,400</div>
-            </div>
-          </div>
-
-          <button type="button" id="btn-apply-sim" class="btn-primary w-full" style="padding:10px;">
-            将测算毛收入与投流应用到该月账号
-          </button>
-        </div>
-
+      <div>
         <!-- Import / Export & Reset -->
         <div class="card flex flex-col justify-between" style="gap:16px;">
           <div class="flex flex-col" style="gap:14px;">
@@ -1035,9 +969,6 @@
       document.getElementById('modal-month-select').value = '12月';
       document.getElementById('new-account-start-month').innerHTML = pureMonths;
       document.getElementById('new-account-start-month').value = '12月';
-      document.getElementById('sim-month').innerHTML = pureMonths;
-      document.getElementById('sim-month').value = '12月';
-      document.getElementById('sim-account').innerHTML = state.accounts.map(a => `<option value="${a}">${a}</option>`).join('');
     }
 
     function renderFallbackSvgBarChart(containerId, labels, seriesList) {
@@ -1411,26 +1342,6 @@
       `;
     }
 
-    function updateSimulator() {
-      const spend = Number(document.getElementById('sim-spend').value) || 0;
-      const roi = Number(document.getElementById('sim-roi').value) || 0;
-      const rate = Number(document.getElementById('sim-rebate-rate').value) || 0;
-
-      const gross = Math.round(spend * roi);
-      const net = gross - spend;
-      const rebate = Math.round(spend * (rate / 100));
-      const total = net + rebate;
-      const compRoi = spend > 0 ? ((gross + rebate) / spend).toFixed(2) : '0.00';
-
-      document.getElementById('sim-spend-val').textContent = fmtMoney(spend);
-      document.getElementById('sim-roi-val').textContent = roi.toFixed(2);
-      document.getElementById('sim-rebate-rate-val').textContent = rate + '%';
-      document.getElementById('sim-out-gross').textContent = fmtMoney(gross);
-      document.getElementById('sim-out-net').textContent = fmtMoney(net);
-      document.getElementById('sim-out-rebate').textContent = fmtMoney(rebate);
-      document.getElementById('sim-out-total').textContent = `${compRoi} / ${fmtMoney(total)}`;
-    }
-
     function openEntryModal(month) {
       document.getElementById('modal-month-select').value = month || '12月';
       renderEntryModalFields();
@@ -1648,27 +1559,6 @@
       showToast(`已创建 ${y} 年台账`);
     });
 
-    ['sim-spend', 'sim-roi', 'sim-rebate-rate'].forEach(id => {
-      document.getElementById(id).addEventListener('input', updateSimulator);
-    });
-    document.getElementById('btn-apply-sim').addEventListener('click', () => {
-      const state = getActiveData();
-      const m = document.getElementById('sim-month').value;
-      const acct = document.getElementById('sim-account').value;
-      const spend = Number(document.getElementById('sim-spend').value) || 0;
-      const roi = Number(document.getElementById('sim-roi').value) || 0;
-      const gross = Math.round(spend * roi);
-      const row = state.months[m].rows.find(r => r.account === acct);
-      if (row) {
-        row.gross = gross;
-        row.spend = spend;
-      } else {
-        state.months[m].rows.push({ account: acct, gross, spend });
-      }
-      refreshAll();
-      showToast(`已将测算数据填入 ${m} · ${acct}`);
-    });
-
     document.getElementById('file-import-xlsx').addEventListener('change', e => {
       const file = e.target.files[0];
       if (!file) return;
@@ -1823,7 +1713,6 @@
     populateSelects();
     renderDashboard();
     renderLedger();
-    updateSimulator();
     initServerDb().then(loadTgConfig);
 
     async function loadTgConfig() {
