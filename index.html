@@ -663,10 +663,6 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between" style="padding-top:14px;border-top:1px solid #e2e8f0;">
-            <span style="font-size:12px;color:#64748b;">想还原到最初上传的 `2026.xlsx` 原始数据？</span>
-            <button type="button" id="btn-reset-default" class="btn-danger-outline">恢复初始数据</button>
-          </div>
         </div>
       </div>
       <!-- Database Zip Backup & Telegram Auto-Backup -->
@@ -806,18 +802,6 @@
     </div>
   </div>
 
-  <!-- Modal: Confirm Reset -->
-  <div id="confirm-modal" class="modal-backdrop hidden">
-    <div class="modal-card sm">
-      <h3 style="font-size:16px;font-weight:700;margin:0;">确认恢复初始数据？</h3>
-      <p style="font-size:13px;color:#475569;margin:0;">这将清除你在工作台中的所有手动修改和新增年度/账号，还原为最初的 `2026.xlsx` 数据。</p>
-      <div class="flex justify-end" style="gap:8px;padding-top:8px;">
-        <button type="button" id="btn-cancel-confirm" class="btn-secondary">取消</button>
-        <button type="button" id="btn-ok-confirm" class="btn-danger">确认恢复</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Modal: Confirm XLSX Import Year -->
   <div id="xlsx-import-modal" class="modal-backdrop hidden">
     <div class="modal-card sm">
@@ -851,21 +835,8 @@
     const ACCOUNT_COLORS = ['#4f46e5', '#059669', '#d97706', '#e11d48', '#0284c7', '#7c3aed'];
 
     const DEFAULT_2026 = {
-      accounts: ['是彬彬呀', '彬哥有财', '闫如玉'],
-      months: {
-        '1月': { rebate: 870, rows: [ { account: '是彬彬呀', gross: 10300, spend: 5851 }, { account: '彬哥有财', gross: 7614, spend: 2641 } ] },
-        '2月': { rebate: 2353, rows: [ { account: '是彬彬呀', gross: 15885, spend: 8166 }, { account: '彬哥有财', gross: 13131, spend: 4598 } ] },
-        '3月': { rebate: 2372, rows: [ { account: '是彬彬呀', gross: 16506, spend: 7848 }, { account: '彬哥有财', gross: 14946, spend: 5008 } ] },
-        '4月': { rebate: 2380, rows: [ { account: '是彬彬呀', gross: 13595, spend: 8153 }, { account: '彬哥有财', gross: 13730, spend: 5773 } ] },
-        '5月': { rebate: 3392, rows: [ { account: '是彬彬呀', gross: 16400, spend: 8357 }, { account: '彬哥有财', gross: 30300, spend: 10089 } ] },
-        '6月': { rebate: 2014, rows: [ { account: '是彬彬呀', gross: 10270, spend: 5011 }, { account: '彬哥有财', gross: 18508, spend: 4747 } ] },
-        '7月': { rebate: 3541, rows: [ { account: '是彬彬呀', gross: 16141, spend: 8508 }, { account: '彬哥有财', gross: 26528, spend: 13973 } ] },
-        '8月': { rebate: 9459, rows: [ { account: '是彬彬呀', gross: 28261, spend: 20845 }, { account: '彬哥有财', gross: 28390, spend: 22562 } ] },
-        '9月': { rebate: 11785, rows: [ { account: '是彬彬呀', gross: 25742, spend: 20961 }, { account: '彬哥有财', gross: 32310, spend: 24157 }, { account: '闫如玉', gross: 6594, spend: 6533 } ] },
-        '10月': { rebate: 14849, rows: [ { account: '是彬彬呀', gross: 17388, spend: 11722 }, { account: '彬哥有财', gross: 25357, spend: 18102 }, { account: '闫如玉', gross: 37695, spend: 32103 } ] },
-        '11月': { rebate: 14315, rows: [ { account: '是彬彬呀', gross: 12997, spend: 12198 }, { account: '彬哥有财', gross: 14200, spend: 13730 }, { account: '闫如玉', gross: 39429, spend: 36447 } ] },
-        '12月': { rebate: null, rows: [ { account: '是彬彬呀', gross: null, spend: null }, { account: '彬哥有财', gross: null, spend: null }, { account: '闫如玉', gross: null, spend: null } ] }
-      }
+      accounts: ['示例账号'],
+      months: Object.fromEntries(MONTHS.map(m => [m, { rebate: null, rows: [{ account: '示例账号', gross: null, spend: null }] }]))
     };
 
     let appState = loadState();
@@ -1847,27 +1818,6 @@
         }
       };
       reader.readAsText(file);
-    });
-
-    document.getElementById('btn-reset-default').addEventListener('click', () => {
-      document.getElementById('confirm-modal').classList.remove('hidden');
-    });
-    const closeConfirm = () => document.getElementById('confirm-modal').classList.add('hidden');
-    document.getElementById('btn-cancel-confirm').addEventListener('click', closeConfirm);
-    document.getElementById('btn-ok-confirm').addEventListener('click', async () => {
-      if (useServerDb) {
-        try {
-          const res = await fetch('/api/reset', { method: 'POST' });
-          if (res.ok) appState = await res.json();
-        } catch (e) {
-          appState = cloneDefaultState();
-        }
-      } else {
-        appState = cloneDefaultState();
-      }
-      closeConfirm();
-      refreshAll();
-      showToast('已恢复初始 2026.xlsx 数据');
     });
 
     // Init

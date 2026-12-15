@@ -23,23 +23,9 @@ PORT = int(os.environ.get("PORT", "8765"))
 MONTHS = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
 
 DEFAULT_2026 = {
-    "accounts": ["是彬彬呀", "彬哥有财", "闫如玉"],
-    "months": {
-        "1月": {"rebate": 870, "rows": [{"account": "是彬彬呀", "gross": 10300, "spend": 5851}, {"account": "彬哥有财", "gross": 7614, "spend": 2641}]},
-        "2月": {"rebate": 2353, "rows": [{"account": "是彬彬呀", "gross": 15885, "spend": 8166}, {"account": "彬哥有财", "gross": 13131, "spend": 4598}]},
-        "3月": {"rebate": 2372, "rows": [{"account": "是彬彬呀", "gross": 16506, "spend": 7848}, {"account": "彬哥有财", "gross": 14946, "spend": 5008}]},
-        "4月": {"rebate": 2380, "rows": [{"account": "是彬彬呀", "gross": 13595, "spend": 8153}, {"account": "彬哥有财", "gross": 13730, "spend": 5773}]},
-        "5月": {"rebate": 3392, "rows": [{"account": "是彬彬呀", "gross": 16400, "spend": 8357}, {"account": "彬哥有财", "gross": 30300, "spend": 10089}]},
-        "6月": {"rebate": 2014, "rows": [{"account": "是彬彬呀", "gross": 10270, "spend": 5011}, {"account": "彬哥有财", "gross": 18508, "spend": 4747}]},
-        "7月": {"rebate": 3541, "rows": [{"account": "是彬彬呀", "gross": 16141, "spend": 8508}, {"account": "彬哥有财", "gross": 26528, "spend": 13973}]},
-        "8月": {"rebate": 9459, "rows": [{"account": "是彬彬呀", "gross": 28261, "spend": 20845}, {"account": "彬哥有财", "gross": 28390, "spend": 22562}]},
-        "9月": {"rebate": 11785, "rows": [{"account": "是彬彬呀", "gross": 25742, "spend": 20961}, {"account": "彬哥有财", "gross": 32310, "spend": 24157}, {"account": "闫如玉", "gross": 6594, "spend": 6533}]},
-        "10月": {"rebate": 14849, "rows": [{"account": "是彬彬呀", "gross": 17388, "spend": 11722}, {"account": "彬哥有财", "gross": 25357, "spend": 18102}, {"account": "闫如玉", "gross": 37695, "spend": 32103}]},
-        "11月": {"rebate": 14315, "rows": [{"account": "是彬彬呀", "gross": 12997, "spend": 12198}, {"account": "彬哥有财", "gross": 14200, "spend": 13730}, {"account": "闫如玉", "gross": 39429, "spend": 36447}]},
-        "12月": {"rebate": None, "rows": [{"account": "是彬彬呀", "gross": None, "spend": None}, {"account": "彬哥有财", "gross": None, "spend": None}, {"account": "闫如玉", "gross": None, "spend": None}]},
-    },
+    "accounts": ["示例账号"],
+    "months": {m: {"rebate": None, "rows": [{"account": "示例账号", "gross": None, "spend": None}]} for m in MONTHS},
 }
-
 
 def get_meta(key, default=""):
     conn = sqlite3.connect(DB_PATH)
@@ -349,13 +335,6 @@ class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True})
             except Exception as e:
                 self._send_json(400, {"ok": False, "error": str(e)})
-        elif parsed.path == "/api/reset":
-            conn = sqlite3.connect(DB_PATH)
-            default_state = {"activeYear": "2026", "years": {"2026": DEFAULT_2026}}
-            write_state_to_db(conn, default_state)
-            conn.commit()
-            conn.close()
-            self._send_json(200, default_state)
         elif parsed.path == "/api/restore":
             try:
                 restored_state = restore_from_bytes(raw)
