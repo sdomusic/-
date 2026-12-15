@@ -560,6 +560,27 @@
           <div id="account-summary-cards" class="acct-cards-grid flex-1"></div>
         </div>
       </div>
+      <!-- Multi-Year Summary & Grand Total -->
+      <div class="card">
+        <div class="flex flex-wrap items-center justify-between" style="margin-bottom:14px;gap:8px;">
+          <div>
+            <h2 class="chart-title">历年净收入与累计总和</h2>
+            <p class="chart-sub" style="margin-bottom:0;">汇总已录入的所有年份收支数据，点击年份可快速切换看板</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>年份</th>
+                <th class="text-right">实际净收入 (含返点)</th>
+              </tr>
+            </thead>
+            <tbody id="yearly-summary-tbody"></tbody>
+            <tfoot id="yearly-summary-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
     </section>
 
     <!-- TAB 2: LEDGER & DATA ENTRY -->
@@ -1257,6 +1278,52 @@
           </div>
         `;
       }).join('');
+      renderYearlySummary();
+    }
+
+
+    function renderYearlySummary() {
+      const tbody = document.getElementById('yearly-summary-tbody');
+      const tfoot = document.getElementById('yearly-summary-tfoot');
+      if (!tbody || !tfoot) return;
+
+      const sortedYears = Object.keys(appState.years).sort();
+      let grandActual = 0;
+
+      tbody.innerHTML = sortedYears.map(y => {
+        const yData = appState.years[y];
+        let yGross = 0, ySpend = 0, yRebate = 0;
+        MONTHS.forEach(m => {
+          const mData = yData.months[m];
+          if (!mData) return;
+          yRebate += (mData.rebate || 0);
+          mData.rows.forEach(r => {
+            yGross += (r.gross || 0);
+            ySpend += (r.spend || 0);
+          });
+        });
+        const yActual = (yGross - ySpend) + yRebate;
+        grandActual += yActual;
+
+        const isCurrent = y === appState.activeYear;
+        return `
+          <tr style="${isCurrent ? 'background:#eef2ff;' : ''}">
+            <td>
+              <button type="button" class="btn-switch-year" data-year="${y}" style="border:none;background:none;cursor:pointer;font-weight:700;color:${isCurrent ? '#4338ca' : '#0f172a'};padding:0;font-size:13px;">
+                ${y} 年 ${isCurrent ? '<span style="font-size:11px;font-weight:500;color:#4f46e5;">(当前)</span>' : ''}
+              </button>
+            </td>
+            <td class="text-right tabular-nums c-indigo-dark" style="font-weight:700;font-size:14px;">${fmtMoney(yActual)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      tfoot.innerHTML = `
+        <tr>
+          <td>全部年度总和</td>
+          <td class="text-right tabular-nums" style="color:#a5b4fc;font-size:15px;">${fmtMoney(grandActual)}</td>
+        </tr>
+      `;
     }
 
     function renderLedger() {
@@ -1428,6 +1495,14 @@
     // Event Listeners
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById('yearly-summary-tbody').addEventListener('click', e => {
+      const btn = e.target.closest('.btn-switch-year');
+      if (!btn) return;
+      appState.activeYear = btn.dataset.year;
+      refreshAll();
+      showToast(`已切换至 ${appState.activeYear} 年台账`);
     });
 
     document.getElementById('year-select').addEventListener('change', e => {
