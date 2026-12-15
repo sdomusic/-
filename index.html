@@ -1,0 +1,1777 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>账号收支统计工作台 · 多年度版</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select { font-family: inherit; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+    .flex { display: flex; }
+    .flex-col { flex-direction: column; }
+    .flex-1 { flex: 1 1 0%; }
+    .flex-wrap { flex-wrap: wrap; }
+    .items-center { align-items: center; }
+    .items-end { align-items: flex-end; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .justify-end { justify-content: flex-end; }
+    .shrink-0 { flex-shrink: 0; }
+    .min-w-0 { min-width: 0; }
+    .w-full { width: 100%; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Header */
+    .app-header {
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 20px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: #4f46e5;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+    .brand-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0;
+      line-height: 1.25;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: #64748b;
+      margin: 0;
+    }
+    .year-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: 8px;
+    }
+
+    /* Navigation Tabs */
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 12px;
+      flex-shrink: 0;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #475569;
+      transition: background-color 0.15s, color 0.15s;
+    }
+    .tab-btn:hover { background: #e2e8f0; color: #0f172a; }
+    .tab-btn[aria-selected="true"] { background: #0f172a; color: #ffffff; }
+
+    /* Main Container */
+    .app-main {
+      flex: 1;
+      max-width: 1280px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .section-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Cards & Bars */
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .toolbar-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .filter-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #94a3b8;
+      letter-spacing: 0.04em;
+    }
+
+    /* Form Controls & Buttons */
+    .select-ctrl {
+      font-size: 13px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 6px 10px;
+      background: #f8fafc;
+      color: #334155;
+      outline: none;
+    }
+    .select-ctrl:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,0.15); }
+    .input-ctrl {
+      width: 100%;
+      font-size: 13px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #ffffff;
+      color: #0f172a;
+      outline: none;
+    }
+    .input-ctrl:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,0.15); }
+
+    .btn-primary {
+      border: none;
+      background: #4f46e5;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 0.15s;
+    }
+    .btn-primary:hover { background: #4338ca; }
+    .btn-secondary {
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      color: #334155;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 0.15s;
+    }
+    .btn-secondary:hover { background: #f8fafc; }
+    .btn-icon {
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      color: #64748b;
+      padding: 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-icon:hover { color: #4f46e5; background: #eef2ff; }
+    .btn-danger-outline {
+      border: 1px solid #fecdd3;
+      background: #ffffff;
+      color: #e11d48;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-danger-outline:hover { background: #fff1f2; }
+    .btn-danger {
+      border: none;
+      background: #e11d48;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-danger:hover { background: #be123c; }
+
+    /* Grids */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .kpi-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .kpi-card.highlight {
+      background: #eef2ff;
+      border-color: #c7d2fe;
+    }
+    .kpi-label { font-size: 12px; font-weight: 500; color: #64748b; }
+    .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; color: #0f172a; }
+    .kpi-sub { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+
+    .charts-row-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .charts-row-5 {
+      display: grid;
+      grid-template-columns: 2fr 3fr;
+      gap: 20px;
+    }
+    .acct-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .acct-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 14px;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .chart-box {
+      position: relative;
+      height: 280px;
+      width: 100%;
+    }
+    .chart-title { font-size: 14px; font-weight: 600; color: #0f172a; margin: 0; }
+    .chart-sub { font-size: 12px; color: #64748b; margin: 2px 0 14px; }
+
+    /* Table */
+    .table-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .table-scroll { overflow-x: auto; }
+    table.ledger-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: left;
+    }
+    table.ledger-table thead tr {
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      color: #64748b;
+    }
+    table.ledger-table th, table.ledger-table td {
+      padding: 10px 14px;
+      white-space: nowrap;
+    }
+    table.ledger-table tbody tr {
+      border-bottom: 1px solid #f1f5f9;
+    }
+    table.ledger-table tbody tr:hover { background: #f8fafc; }
+    table.ledger-table tfoot {
+      background: #0f172a;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .text-right { text-align: right !important; }
+    .text-center { text-align: center !important; }
+    .ledger-input, .rebate-input {
+      width: 92px;
+      text-align: right;
+      font-size: 13px;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 6px;
+      padding: 4px 8px;
+      outline: none;
+    }
+    .ledger-input:hover, .rebate-input:hover { border-color: #cbd5e1; background: #ffffff; }
+    .ledger-input:focus, .rebate-input:focus { border-color: #6366f1; background: #ffffff; }
+    .rebate-cell { border-left: 1px solid #f1f5f9; background: #f0fdf4; vertical-align: middle; }
+    .actual-cell { border-left: 1px solid #f1f5f9; background: #eef2ff; vertical-align: middle; }
+
+    .badge-roi {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .roi-high { color: #059669; background: #ecfdf5; }
+    .roi-mid { color: #4f46e5; background: #eef2ff; }
+    .roi-low { color: #e11d48; background: #fff1f2; }
+    .roi-na { color: #94a3b8; }
+
+    /* Tools & Simulator */
+    .sim-box {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .upload-box {
+      padding: 16px;
+      border: 1px dashed #a5b4fc;
+      border-radius: 12px;
+      background: #eef2ff;
+    }
+    .upload-box.neutral {
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
+    .export-btn {
+      padding: 14px;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      background: #ffffff;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+    .export-btn:hover { border-color: #a5b4fc; background: #f8fafc; }
+
+    /* Colors */
+    .c-indigo { color: #4f46e5; }
+    .c-indigo-dark { color: #4338ca; }
+    .c-emerald { color: #059669; }
+    .c-amber { color: #d97706; }
+    .c-rose { color: #e11d48; }
+    .c-slate { color: #64748b; }
+
+    /* Modals & Toast */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-card {
+      background: #ffffff;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 500px;
+      padding: 22px;
+      box-shadow: 0 20px 25px -5px rgba(0,0,0,0.15);
+      max-height: 90vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-card.sm { max-width: 380px; }
+    .toast-box {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 60;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 13px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1024px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .charts-row-2, .charts-row-5 { grid-template-columns: 1fr; }
+      .acct-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .acct-cards-grid { grid-template-columns: 1fr; }
+      .sim-box { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .brand-sub { display: none; }
+      .tab-label { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-wrap">
+        <div class="brand-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="brand-title truncate">账号收支统计工作台</h1>
+          <p class="brand-sub">多年度毛收入、投流 ROI、返点率与综合收益管理</p>
+        </div>
+        <div class="year-controls">
+          <select id="year-select" class="select-ctrl c-indigo-dark" style="font-weight:600;"></select>
+          <button type="button" id="btn-add-year" title="新建年度" class="btn-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M12 14v4"/><path d="M10 16h4"/></svg>
+          </button>
+        </div>
+          <span id="db-status-badge" style="font-size:11px;padding:3px 8px;border-radius:99px;background:#f1f5f9;color:#64748b;font-weight:600;white-space:nowrap;">本地预览模式</span>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button type="button" class="tab-btn" data-tab="dashboard" aria-selected="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+          <span class="tab-label">总览看板</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="ledger" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></svg>
+          <span class="tab-label">台账录入</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="tools" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
+          <span class="tab-label">测算与工具</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="app-main">
+    <!-- TAB 1: DASHBOARD -->
+    <section id="panel-dashboard" class="section-stack">
+      <div class="toolbar-card">
+        <div class="toolbar-group">
+          <span class="filter-label">筛选范围</span>
+          <select id="dash-account-filter" class="select-ctrl"><option value="ALL">全部账号</option></select>
+          <select id="dash-range-filter" class="select-ctrl">
+            <option value="ALL">全年 (1–12月)</option>
+            <option value="H1">上半年 (1–6月)</option>
+            <option value="H2">下半年 (7–12月)</option>
+            <option value="Q3">第三季度 (7–9月)</option>
+            <option value="Q4">第四季度 (10–12月)</option>
+          </select>
+        </div>
+        <button type="button" id="btn-quick-entry-top" class="btn-primary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <span>快速录入 / 更新月度数据</span>
+        </button>
+      </div>
+
+      <div id="kpi-grid" class="kpi-grid"></div>
+
+      <div class="charts-row-2">
+        <div class="card">
+          <h2 class="chart-title">月度毛收入、投流与实际收入趋势</h2>
+          <p class="chart-sub">未录入数据的月份自动留空，避免折线骤降误导</p>
+          <div class="chart-box" id="box-monthly-trend">
+            <canvas id="chart-monthly-trend"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <h2 class="chart-title">分账号 ROI 月度走势</h2>
+          <p class="chart-sub">虚线为保本线 (ROI = 1.00)，低于该线需依赖返点盈利</p>
+          <div class="chart-box" id="box-account-roi">
+            <canvas id="chart-account-roi"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="charts-row-5">
+        <div class="card">
+          <h2 class="chart-title">实际收入利润结构拆解</h2>
+          <p class="chart-sub">直接净收入 vs 马登返投流（堆叠展示返点贡献）</p>
+          <div class="chart-box" id="box-profit-mix">
+            <canvas id="chart-profit-mix"></canvas>
+          </div>
+        </div>
+        <div class="card flex flex-col">
+          <h2 class="chart-title">分账号累计表现汇总</h2>
+          <p class="chart-sub">按当前筛选时间范围实时计算各账号贡献</p>
+          <div id="account-summary-cards" class="acct-cards-grid flex-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LEDGER & DATA ENTRY -->
+    <section id="panel-ledger" class="section-stack hidden">
+      <div class="toolbar-card">
+        <div class="toolbar-group">
+          <select id="ledger-month-filter" class="select-ctrl"><option value="ALL">全部月份</option></select>
+          <select id="ledger-account-filter" class="select-ctrl"><option value="ALL">全部账号</option></select>
+          <span style="font-size:12px;color:#64748b;">点击任意数值可直接修改，自动计算返点率与含返点综合 ROI。</span>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" id="btn-manage-accounts" class="btn-secondary">管理账号</button>
+          <button type="button" id="btn-add-account" class="btn-secondary">新增账号</button>
+          <button type="button" id="btn-open-entry-modal" class="btn-primary">按月批量录入</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>月份</th>
+                <th>账号名称</th>
+                <th class="text-right">毛收入 (A)</th>
+                <th class="text-right">投流费用 (B)</th>
+                <th class="text-right">净收入 (A-B)</th>
+                <th class="text-right">直接 ROI</th>
+                <th class="text-right">马登返投流 / 返点率</th>
+                <th class="text-right">当月实际收入 / 综合ROI</th>
+                <th class="text-center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-tbody"></tbody>
+            <tfoot id="ledger-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SIMULATOR & TOOLS -->
+    <section id="panel-tools" class="section-stack hidden">
+      <div class="charts-row-2">
+        <!-- Simulator -->
+        <div class="card flex flex-col" style="gap:16px;">
+          <div>
+            <h2 style="font-size:16px;font-weight:700;margin:0;">月度收支与返点测算器</h2>
+            <p style="font-size:12px;color:#64748b;margin:4px 0 0;">模拟不同投流预算、ROI 与返点比例下的最终实际收入，支持一键写入指定月份</p>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div>
+              <label for="sim-month" style="display:block;font-size:12px;font-weight:500;color:#475569;margin-bottom:4px;">目标月份</label>
+              <select id="sim-month" class="select-ctrl w-full"></select>
+            </div>
+            <div>
+              <label for="sim-account" style="display:block;font-size:12px;font-weight:500;color:#475569;margin-bottom:4px;">目标账号</label>
+              <select id="sim-account" class="select-ctrl w-full"></select>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between" style="font-size:12px;font-weight:500;margin-bottom:4px;">
+              <span>预计投流费用</span>
+              <span id="sim-spend-val" class="tabular-nums c-indigo" style="font-weight:700;">¥20,000</span>
+            </div>
+            <input id="sim-spend" type="range" min="1000" max="60000" step="500" value="20000" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between" style="font-size:12px;font-weight:500;margin-bottom:4px;">
+              <span>预期直接 ROI (毛收入 / 投流)</span>
+              <span id="sim-roi-val" class="tabular-nums c-indigo" style="font-weight:700;">1.25</span>
+            </div>
+            <input id="sim-roi" type="range" min="0.8" max="4.0" step="0.05" value="1.25" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between" style="font-size:12px;font-weight:500;margin-bottom:4px;">
+              <span>马登返投流比例 (按投流费用 %)</span>
+              <span id="sim-rebate-rate-val" class="tabular-nums c-emerald" style="font-weight:700;">22%</span>
+            </div>
+            <input id="sim-rebate-rate" type="range" min="0" max="40" step="1" value="22" class="w-full" />
+          </div>
+
+          <div class="sim-box">
+            <div>
+              <div style="font-size:11px;color:#64748b;">预计毛收入</div>
+              <div id="sim-out-gross" class="tabular-nums" style="font-size:15px;font-weight:700;margin-top:2px;">¥25,000</div>
+            </div>
+            <div>
+              <div style="font-size:11px;color:#64748b;">直接净收入</div>
+              <div id="sim-out-net" class="tabular-nums" style="font-size:15px;font-weight:700;margin-top:2px;">¥5,000</div>
+            </div>
+            <div>
+              <div style="font-size:11px;color:#64748b;">预计返点</div>
+              <div id="sim-out-rebate" class="tabular-nums c-emerald" style="font-size:15px;font-weight:700;margin-top:2px;">¥4,400</div>
+            </div>
+            <div>
+              <div style="font-size:11px;color:#64748b;">综合ROI / 贡献</div>
+              <div id="sim-out-total" class="tabular-nums c-indigo" style="font-size:15px;font-weight:700;margin-top:2px;">¥9,400</div>
+            </div>
+          </div>
+
+          <button type="button" id="btn-apply-sim" class="btn-primary w-full" style="padding:10px;">
+            将测算毛收入与投流应用到该月账号
+          </button>
+        </div>
+
+        <!-- Import / Export & Reset -->
+        <div class="card flex flex-col justify-between" style="gap:16px;">
+          <div class="flex flex-col" style="gap:14px;">
+            <div>
+              <h2 style="font-size:16px;font-weight:700;margin:0;">Excel 导入、数据导出与备份</h2>
+              <p style="font-size:12px;color:#64748b;margin:4px 0 0;">支持直接上传 `.xlsx` 表格解析导入，或导出为 CSV / JSON 长期备份</p>
+            </div>
+
+            <div class="upload-box">
+              <label for="file-import-xlsx" style="display:block;font-size:13px;font-weight:600;color:#312e81;margin-bottom:4px;">直接导入 Excel (.xlsx / .xls)</label>
+              <p style="font-size:12px;color:#475569;margin:0 0 10px;">自动识别「月份、账号名称、毛收入、投流费用、马登返投流」列（支持合并单元格）</p>
+              <input id="file-import-xlsx" type="file" accept=".xlsx,.xls" style="font-size:12px;" />
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <button type="button" id="btn-export-csv" class="export-btn">
+                <div style="font-size:13px;font-weight:600;color:#0f172a;">导出 CSV 表格</div>
+                <div style="font-size:11px;color:#64748b;margin-top:4px;">含 BOM 编码，Excel 打开不乱码</div>
+              </button>
+              <button type="button" id="btn-export-json" class="export-btn">
+                <div style="font-size:13px;font-weight:600;color:#0f172a;">导出 JSON 备份</div>
+                <div style="font-size:11px;color:#64748b;margin-top:4px;">完整保留多年度数据与全部账号</div>
+              </button>
+            </div>
+
+            <div class="upload-box neutral">
+              <label for="file-import-json" style="display:block;font-size:13px;font-weight:600;color:#1e293b;margin-bottom:4px;">从 JSON 备份恢复数据</label>
+              <p style="font-size:12px;color:#64748b;margin:0 0 10px;">选择之前导出的 `.json` 备份文件以恢复全部年度台账</p>
+              <input id="file-import-json" type="file" accept=".json,application/json" style="font-size:12px;" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between" style="padding-top:14px;border-top:1px solid #e2e8f0;">
+            <span style="font-size:12px;color:#64748b;">想还原到最初上传的 `2026.xlsx` 原始数据？</span>
+            <button type="button" id="btn-reset-default" class="btn-danger-outline">恢复初始数据</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Batch Monthly Entry / Edit -->
+  <div id="entry-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex items-center justify-between">
+        <h3 style="font-size:16px;font-weight:700;margin:0;">按月录入 / 更新收支数据</h3>
+        <button type="button" id="btn-close-entry-modal" class="btn-icon">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <label for="modal-month-select" style="display:block;font-size:12px;font-weight:500;color:#475569;margin-bottom:4px;">选择月份</label>
+          <select id="modal-month-select" class="select-ctrl w-full"></select>
+        </div>
+        <div>
+          <label for="modal-rebate-input" style="display:block;font-size:12px;font-weight:500;color:#475569;margin-bottom:4px;">当月马登返投流 (元)</label>
+          <input id="modal-rebate-input" type="number" min="0" step="1" placeholder="留空或填0" class="input-ctrl tabular-nums" />
+        </div>
+      </div>
+      <div id="modal-accounts-container" class="flex flex-col" style="gap:10px;"></div>
+      <div class="flex justify-end" style="gap:8px;padding-top:10px;border-top:1px solid #e2e8f0;">
+        <button type="button" id="btn-cancel-entry-modal" class="btn-secondary">取消</button>
+        <button type="button" id="btn-save-entry-modal" class="btn-primary">保存本月数据</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add Account -->
+  <div id="account-modal" class="modal-backdrop hidden">
+    <div class="modal-card sm">
+      <div class="flex items-center justify-between">
+        <h3 style="font-size:16px;font-weight:700;margin:0;">新增统计账号</h3>
+        <button type="button" id="btn-close-account-modal" class="btn-icon">✕</button>
+      </div>
+      <div>
+        <label for="new-account-name" style="display:block;font-size:12px;font-weight:500;color:#475569;margin-bottom:4px;">账号名称</label>
+        <input id="new-account-name" type="text" placeholder="例如：新号测试" class="input-ctrl" />
+      </div>
+      <div>
+        <label for="new-account-start-month" style="display:block;font-size:12px;font-weight:500;color:#475569;margin-bottom:4px;">从哪个月开始统计</label>
+        <select id="new-account-start-month" class="select-ctrl w-full"></select>
+      </div>
+      <div class="flex justify-end" style="gap:8px;padding-top:8px;">
+        <button type="button" id="btn-cancel-account-modal" class="btn-secondary">取消</button>
+        <button type="button" id="btn-save-account-modal" class="btn-primary">确认添加</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Manage / Delete Accounts -->
+  <div id="manage-accounts-modal" class="modal-backdrop hidden">
+    <div class="modal-card sm">
+      <div class="flex items-center justify-between">
+        <h3 style="font-size:16px;font-weight:700;margin:0;">管理当前年度账号</h3>
+        <button type="button" id="btn-close-manage-accounts" class="btn-icon">✕</button>
+      </div>
+      <p style="font-size:12px;color:#64748b;margin:0;">移除账号会同时删除该账号在当前年度各月的记录，请谨慎操作。</p>
+      <div id="manage-accounts-list" class="flex flex-col" style="gap:8px;max-height:240px;overflow-y:auto;"></div>
+      <div class="flex justify-end" style="padding-top:8px;">
+        <button type="button" id="btn-done-manage-accounts" class="btn-primary">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add Year -->
+  <div id="year-modal" class="modal-backdrop hidden">
+    <div class="modal-card sm">
+      <div class="flex items-center justify-between">
+        <h3 style="font-size:16px;font-weight:700;margin:0;">新建统计年度</h3>
+        <button type="button" id="btn-close-year-modal" class="btn-icon">✕</button>
+      </div>
+      <div>
+        <label for="new-year-input" style="display:block;font-size:12px;font-weight:500;color:#475569;margin-bottom:4px;">年份 (如 2027)</label>
+        <input id="new-year-input" type="number" min="2020" max="2099" value="2027" class="input-ctrl tabular-nums" />
+      </div>
+      <p style="font-size:12px;color:#64748b;margin:0;">将自动沿用当前年度的账号列表并初始化 1–12 月空白台账。</p>
+      <div class="flex justify-end" style="gap:8px;padding-top:8px;">
+        <button type="button" id="btn-cancel-year-modal" class="btn-secondary">取消</button>
+        <button type="button" id="btn-save-year-modal" class="btn-primary">创建年度</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm Reset -->
+  <div id="confirm-modal" class="modal-backdrop hidden">
+    <div class="modal-card sm">
+      <h3 style="font-size:16px;font-weight:700;margin:0;">确认恢复初始数据？</h3>
+      <p style="font-size:13px;color:#475569;margin:0;">这将清除你在工作台中的所有手动修改和新增年度/账号，还原为最初的 `2026.xlsx` 数据。</p>
+      <div class="flex justify-end" style="gap:8px;padding-top:8px;">
+        <button type="button" id="btn-cancel-confirm" class="btn-secondary">取消</button>
+        <button type="button" id="btn-ok-confirm" class="btn-danger">确认恢复</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast-box hidden">
+    <span style="color:#34d399;font-weight:700;">✓</span>
+    <span id="toast-msg"></span>
+  </div>
+
+  <script>
+    const STORAGE_KEY_V2 = 'account_workbench_multi_v2';
+    const STORAGE_KEY_V1 = 'account_workbench_2026_v1';
+    const MONTHS = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+    const ACCOUNT_COLORS = ['#4f46e5', '#059669', '#d97706', '#e11d48', '#0284c7', '#7c3aed'];
+
+    const DEFAULT_2026 = {
+      accounts: ['是彬彬呀', '彬哥有财', '闫如玉'],
+      months: {
+        '1月': { rebate: 870, rows: [ { account: '是彬彬呀', gross: 10300, spend: 5851 }, { account: '彬哥有财', gross: 7614, spend: 2641 } ] },
+        '2月': { rebate: 2353, rows: [ { account: '是彬彬呀', gross: 15885, spend: 8166 }, { account: '彬哥有财', gross: 13131, spend: 4598 } ] },
+        '3月': { rebate: 2372, rows: [ { account: '是彬彬呀', gross: 16506, spend: 7848 }, { account: '彬哥有财', gross: 14946, spend: 5008 } ] },
+        '4月': { rebate: 2380, rows: [ { account: '是彬彬呀', gross: 13595, spend: 8153 }, { account: '彬哥有财', gross: 13730, spend: 5773 } ] },
+        '5月': { rebate: 3392, rows: [ { account: '是彬彬呀', gross: 16400, spend: 8357 }, { account: '彬哥有财', gross: 30300, spend: 10089 } ] },
+        '6月': { rebate: 2014, rows: [ { account: '是彬彬呀', gross: 10270, spend: 5011 }, { account: '彬哥有财', gross: 18508, spend: 4747 } ] },
+        '7月': { rebate: 3541, rows: [ { account: '是彬彬呀', gross: 16141, spend: 8508 }, { account: '彬哥有财', gross: 26528, spend: 13973 } ] },
+        '8月': { rebate: 9459, rows: [ { account: '是彬彬呀', gross: 28261, spend: 20845 }, { account: '彬哥有财', gross: 28390, spend: 22562 } ] },
+        '9月': { rebate: 11785, rows: [ { account: '是彬彬呀', gross: 25742, spend: 20961 }, { account: '彬哥有财', gross: 32310, spend: 24157 }, { account: '闫如玉', gross: 6594, spend: 6533 } ] },
+        '10月': { rebate: 14849, rows: [ { account: '是彬彬呀', gross: 17388, spend: 11722 }, { account: '彬哥有财', gross: 25357, spend: 18102 }, { account: '闫如玉', gross: 37695, spend: 32103 } ] },
+        '11月': { rebate: 14315, rows: [ { account: '是彬彬呀', gross: 12997, spend: 12198 }, { account: '彬哥有财', gross: 14200, spend: 13730 }, { account: '闫如玉', gross: 39429, spend: 36447 } ] },
+        '12月': { rebate: null, rows: [ { account: '是彬彬呀', gross: null, spend: null }, { account: '彬哥有财', gross: null, spend: null }, { account: '闫如玉', gross: null, spend: null } ] }
+      }
+    };
+
+    let appState = loadState();
+    let charts = { trend: null, roi: null, mix: null };
+
+    function getActiveData() {
+      return appState.years[appState.activeYear];
+    }
+
+    function cloneDefaultState() {
+      return {
+        activeYear: '2026',
+        years: {
+          '2026': JSON.parse(JSON.stringify(DEFAULT_2026))
+        }
+      };
+    }
+
+    function loadState() {
+      try {
+        const rawV2 = localStorage.getItem(STORAGE_KEY_V2);
+        if (rawV2) {
+          const parsed = JSON.parse(rawV2);
+          if (parsed && parsed.years && parsed.activeYear && parsed.years[parsed.activeYear]) {
+            return parsed;
+          }
+        }
+        const rawV1 = localStorage.getItem(STORAGE_KEY_V1);
+        if (rawV1) {
+          const parsedV1 = JSON.parse(rawV1);
+          if (parsedV1 && parsedV1.months && Array.isArray(parsedV1.accounts)) {
+            return { activeYear: '2026', years: { '2026': parsedV1 } };
+          }
+        }
+      } catch (e) {}
+      return cloneDefaultState();
+    }
+
+    let useServerDb = false;
+
+    function updateDbBadge(connected) {
+      const el = document.getElementById('db-status-badge');
+      if (!el) return;
+      if (connected) {
+        el.textContent = 'SQLite 数据库已连接';
+        el.style.background = '#ecfdf5';
+        el.style.color = '#059669';
+        el.style.border = '1px solid #a7f3d0';
+      } else {
+        el.textContent = '本地预览模式';
+        el.style.background = '#f1f5f9';
+        el.style.color = '#64748b';
+        el.style.border = '1px solid #e2e8f0';
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(appState));
+      } catch (e) {}
+      if (useServerDb) {
+        fetch('/api/state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(appState)
+        }).catch(() => {});
+      }
+    }
+
+    async function initServerDb() {
+      if (!window.location.protocol.startsWith('http')) return;
+      try {
+        const res = await fetch('/api/state');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.years && data.activeYear) {
+            appState = data;
+            useServerDb = true;
+            updateDbBadge(true);
+            populateSelects();
+            renderDashboard();
+            renderLedger();
+          }
+        }
+      } catch (e) {}
+    }
+
+    function fmtMoney(v) {
+      if (v === null || v === undefined || Number.isNaN(v)) return '—';
+      return '¥' + Math.round(v).toLocaleString('zh-CN');
+    }
+
+    function fmtNum(v) {
+      if (v === null || v === undefined || Number.isNaN(v)) return '';
+      return String(v);
+    }
+
+    function fmtRoi(gross, spend) {
+      if (!spend || spend <= 0 || gross === null || gross === undefined) return '—';
+      return (gross / spend).toFixed(2);
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2600);
+    }
+
+    function getFilteredMonths(rangeKey) {
+      if (rangeKey === 'H1') return MONTHS.slice(0, 6);
+      if (rangeKey === 'H2') return MONTHS.slice(6, 12);
+      if (rangeKey === 'Q3') return MONTHS.slice(6, 9);
+      if (rangeKey === 'Q4') return MONTHS.slice(9, 12);
+      return MONTHS;
+    }
+
+    function populateSelects() {
+      const state = getActiveData();
+      const yearSel = document.getElementById('year-select');
+      const sortedYears = Object.keys(appState.years).sort();
+      yearSel.innerHTML = sortedYears.map(y => `<option value="${y}">${y} 年</option>`).join('');
+      yearSel.value = appState.activeYear;
+
+      const acctOpts = ['<option value="ALL">全部账号</option>']
+        .concat(state.accounts.map(a => `<option value="${a}">${a}</option>`)).join('');
+      const dashAcct = document.getElementById('dash-account-filter');
+      const prevDash = dashAcct.value;
+      dashAcct.innerHTML = acctOpts;
+      if (state.accounts.includes(prevDash) || prevDash === 'ALL') dashAcct.value = prevDash;
+
+      const ledAcct = document.getElementById('ledger-account-filter');
+      const prevLed = ledAcct.value;
+      ledAcct.innerHTML = acctOpts;
+      if (state.accounts.includes(prevLed) || prevLed === 'ALL') ledAcct.value = prevLed;
+
+      const monthOpts = ['<option value="ALL">全部月份</option>']
+        .concat(MONTHS.map(m => `<option value="${m}">${m}</option>`)).join('');
+      const ledMonth = document.getElementById('ledger-month-filter');
+      const prevM = ledMonth.value || 'ALL';
+      ledMonth.innerHTML = monthOpts;
+      ledMonth.value = prevM;
+
+      const pureMonths = MONTHS.map(m => `<option value="${m}">${m}</option>`).join('');
+      document.getElementById('modal-month-select').innerHTML = pureMonths;
+      document.getElementById('modal-month-select').value = '12月';
+      document.getElementById('new-account-start-month').innerHTML = pureMonths;
+      document.getElementById('new-account-start-month').value = '12月';
+      document.getElementById('sim-month').innerHTML = pureMonths;
+      document.getElementById('sim-month').value = '12月';
+      document.getElementById('sim-account').innerHTML = state.accounts.map(a => `<option value="${a}">${a}</option>`).join('');
+    }
+
+    function renderFallbackSvgBarChart(containerId, labels, seriesList) {
+      const box = document.getElementById(containerId);
+      const maxVal = Math.max(1, ...seriesList.flatMap(s => s.data.map(v => v || 0)));
+      const w = 520, h = 240, padL = 46, padR = 16, padT = 16, padB = 30;
+      const plotW = w - padL - padR, plotH = h - padT - padB;
+      const groupW = plotW / labels.length;
+      let svg = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:100%;">`;
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (plotH * i) / 4;
+        const val = Math.round(maxVal * (1 - i / 4));
+        svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#f1f5f9" />`;
+        svg += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${val}</text>`;
+      }
+      labels.forEach((lbl, idx) => {
+        const x0 = padL + idx * groupW;
+        seriesList.forEach((s, sIdx) => {
+          const v = s.data[idx];
+          if (v === null || v === undefined) return;
+          if (s.type === 'bar') {
+            const barW = Math.max(4, (groupW * 0.7) / seriesList.filter(x => x.type === 'bar').length);
+            const bh = (v / maxVal) * plotH;
+            const bx = x0 + groupW * 0.15 + sIdx * barW;
+            const by = padT + plotH - bh;
+            svg += `<rect x="${bx}" y="${by}" width="${barW - 1}" height="${bh}" rx="2" fill="${s.color}" />`;
+          }
+        });
+        svg += `<text x="${x0 + groupW / 2}" y="${h - 10}" text-anchor="middle" font-size="10" fill="#64748b">${lbl}</text>`;
+      });
+      seriesList.filter(s => s.type === 'line').forEach(s => {
+        let pts = '';
+        s.data.forEach((v, idx) => {
+          if (v === null || v === undefined) return;
+          const x = padL + idx * groupW + groupW / 2;
+          const y = padT + plotH - (v / maxVal) * plotH;
+          pts += `${x},${y} `;
+          svg += `<circle cx="${x}" cy="${y}" r="3" fill="${s.color}" />`;
+        });
+        if (pts.trim()) svg += `<polyline fill="none" stroke="${s.color}" stroke-width="2" points="${pts.trim()}" />`;
+      });
+      svg += `</svg>`;
+      box.innerHTML = svg;
+    }
+
+    function renderDashboard() {
+      const state = getActiveData();
+      const acctFilter = document.getElementById('dash-account-filter').value;
+      const rangeFilter = document.getElementById('dash-range-filter').value;
+      const targetMonths = getFilteredMonths(rangeFilter);
+
+      let totalGross = 0, totalSpend = 0, totalNet = 0, totalRebate = 0;
+      const monthlyLabels = [];
+      const monthlyGross = [];
+      const monthlySpend = [];
+      const monthlyNet = [];
+      const monthlyRebate = [];
+      const monthlyActual = [];
+
+      const acctTotals = {};
+      state.accounts.forEach(a => {
+        acctTotals[a] = { gross: 0, spend: 0, net: 0, months: 0 };
+      });
+
+      targetMonths.forEach(m => {
+        const mData = state.months[m];
+        let mGross = 0, mSpend = 0, mNet = 0;
+        let hasAcctData = false;
+
+        mData.rows.forEach(r => {
+          const hasRow = (r.gross !== null && r.gross !== undefined) || (r.spend !== null && r.spend !== undefined);
+          const g = r.gross || 0;
+          const s = r.spend || 0;
+          const n = g - s;
+          if (hasRow) {
+            if (!acctTotals[r.account]) acctTotals[r.account] = { gross: 0, spend: 0, net: 0, months: 0 };
+            acctTotals[r.account].gross += g;
+            acctTotals[r.account].spend += s;
+            acctTotals[r.account].net += n;
+            acctTotals[r.account].months += 1;
+          }
+          if (acctFilter === 'ALL' || r.account === acctFilter) {
+            if (hasRow) hasAcctData = true;
+            mGross += g;
+            mSpend += s;
+            mNet += n;
+          }
+        });
+
+        const hasRebate = acctFilter === 'ALL' && mData.rebate !== null && mData.rebate !== undefined;
+        const mRebate = (acctFilter === 'ALL') ? (mData.rebate || 0) : 0;
+        const mActual = mNet + mRebate;
+        const hasMonthData = hasAcctData || hasRebate;
+
+        totalGross += mGross;
+        totalSpend += mSpend;
+        totalNet += mNet;
+        totalRebate += mRebate;
+
+        monthlyLabels.push(m);
+        monthlyGross.push(hasMonthData ? mGross : null);
+        monthlySpend.push(hasMonthData ? mSpend : null);
+        monthlyNet.push(hasMonthData ? mNet : null);
+        monthlyRebate.push(hasMonthData ? mRebate : null);
+        monthlyActual.push(hasMonthData ? mActual : null);
+      });
+
+      const overallRoi = totalSpend > 0 ? (totalGross / totalSpend).toFixed(2) : '0.00';
+      const combinedRoi = (acctFilter === 'ALL' && totalSpend > 0)
+        ? ((totalGross + totalRebate) / totalSpend).toFixed(2)
+        : null;
+      const avgRebateRate = (acctFilter === 'ALL' && totalSpend > 0)
+        ? ((totalRebate / totalSpend) * 100).toFixed(1) + '%'
+        : '—';
+      const totalActual = totalNet + totalRebate;
+
+      const kpis = [
+        { label: '毛收入合计', val: fmtMoney(totalGross), sub: acctFilter === 'ALL' ? `${appState.activeYear}年全部账号` : acctFilter, cls: '' },
+        { label: '投流费用合计', val: fmtMoney(totalSpend), sub: '广告消耗总计', cls: '' },
+        { label: '直接净收入', val: fmtMoney(totalNet), sub: '毛收入 - 投流', cls: totalNet >= 0 ? 'c-indigo' : 'c-rose' },
+        { label: '直接 / 综合 ROI', val: combinedRoi ? `${overallRoi} / ${combinedRoi}` : overallRoi, sub: combinedRoi ? '直接ROI / 含返点综合ROI' : '毛收入 / 投流费用', cls: Number(overallRoi) >= 1.5 ? 'c-emerald' : 'c-amber' },
+        { label: '马登返投流', val: acctFilter === 'ALL' ? fmtMoney(totalRebate) : '—', sub: acctFilter === 'ALL' ? `平均返点率 ${avgRebateRate}` : '仅全账号视角计入', cls: 'c-emerald' },
+        { label: '实际总收入', val: fmtMoney(totalActual), sub: acctFilter === 'ALL' ? '净收入 + 返投流' : '该账号直接净收入', cls: 'c-indigo-dark', highlight: true }
+      ];
+
+      document.getElementById('kpi-grid').innerHTML = kpis.map(k => `
+        <div class="kpi-card ${k.highlight ? 'highlight' : ''}">
+          <div class="kpi-label">${k.label}</div>
+          <div class="kpi-val tabular-nums truncate ${k.cls}">${k.val}</div>
+          <div class="kpi-sub truncate">${k.sub}</div>
+        </div>
+      `).join('');
+
+      if (typeof Chart !== 'undefined') {
+        if (charts.trend) charts.trend.destroy();
+        charts.trend = new Chart(document.getElementById('chart-monthly-trend'), {
+          type: 'bar',
+          data: {
+            labels: monthlyLabels,
+            datasets: [
+              { label: '毛收入', data: monthlyGross, backgroundColor: 'rgba(79, 70, 229, 0.78)', borderRadius: 4, order: 2 },
+              { label: '投流费用', data: monthlySpend, backgroundColor: 'rgba(148, 163, 184, 0.55)', borderRadius: 4, order: 3 },
+              { label: '实际收入(含返点)', data: monthlyActual, type: 'line', borderColor: '#059669', backgroundColor: '#059669', borderWidth: 2.5, tension: 0.3, spanGaps: false, pointRadius: 3.5, order: 1 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+            scales: {
+              y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 } } },
+              x: { grid: { display: false }, ticks: { font: { size: 11 } } }
+            }
+          }
+        });
+
+        const roiDatasets = state.accounts
+          .filter(a => acctFilter === 'ALL' || a === acctFilter)
+          .map((acct, idx) => {
+            const data = targetMonths.map(m => {
+              const row = state.months[m].rows.find(r => r.account === acct);
+              if (!row || !row.spend || row.spend <= 0 || row.gross === null) return null;
+              return Number((row.gross / row.spend).toFixed(2));
+            });
+            const color = ACCOUNT_COLORS[idx % ACCOUNT_COLORS.length];
+            return {
+              label: acct, data, borderColor: color, backgroundColor: color,
+              borderWidth: 2, tension: 0.25, spanGaps: false, pointRadius: 3.5
+            };
+          });
+        roiDatasets.push({
+          label: '保本线 (1.0)', data: targetMonths.map(() => 1),
+          borderColor: '#f43f5e', borderDash: [5, 5], borderWidth: 1.5, pointRadius: 0
+        });
+
+        if (charts.roi) charts.roi.destroy();
+        charts.roi = new Chart(document.getElementById('chart-account-roi'), {
+          type: 'line',
+          data: { labels: monthlyLabels, datasets: roiDatasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+            scales: {
+              y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 } } },
+              x: { grid: { display: false }, ticks: { font: { size: 11 } } }
+            }
+          }
+        });
+
+        if (charts.mix) charts.mix.destroy();
+        charts.mix = new Chart(document.getElementById('chart-profit-mix'), {
+          type: 'bar',
+          data: {
+            labels: monthlyLabels,
+            datasets: [
+              { label: '直接净收入', data: monthlyNet, backgroundColor: '#6366f1', borderRadius: 3 },
+              { label: '马登返投流', data: monthlyRebate, backgroundColor: '#10b981', borderRadius: 3 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+            scales: {
+              x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11 } } },
+              y: { stacked: true, beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 } } }
+            }
+          }
+        });
+      } else {
+        renderFallbackSvgBarChart('box-monthly-trend', monthlyLabels, [
+          { type: 'bar', data: monthlyGross, color: '#6366f1' },
+          { type: 'bar', data: monthlySpend, color: '#cbd5e1' },
+          { type: 'line', data: monthlyActual, color: '#059669' }
+        ]);
+        const roiSeries = state.accounts
+          .filter(a => acctFilter === 'ALL' || a === acctFilter)
+          .map((acct, idx) => ({
+            type: 'line',
+            color: ACCOUNT_COLORS[idx % ACCOUNT_COLORS.length],
+            data: targetMonths.map(m => {
+              const row = state.months[m].rows.find(r => r.account === acct);
+              if (!row || !row.spend || row.spend <= 0 || row.gross === null) return null;
+              return Number((row.gross / row.spend).toFixed(2));
+            })
+          }));
+        renderFallbackSvgBarChart('box-account-roi', monthlyLabels, roiSeries);
+        renderFallbackSvgBarChart('box-profit-mix', monthlyLabels, [
+          { type: 'bar', data: monthlyNet, color: '#6366f1' },
+          { type: 'bar', data: monthlyRebate, color: '#10b981' }
+        ]);
+      }
+
+      const allNetSum = Object.values(acctTotals).reduce((acc, v) => acc + Math.max(0, v.net), 0);
+      document.getElementById('account-summary-cards').innerHTML = state.accounts.map((acct, idx) => {
+        const st = acctTotals[acct] || { gross: 0, spend: 0, net: 0, months: 0 };
+        const roi = st.spend > 0 ? (st.gross / st.spend).toFixed(2) : '—';
+        const share = allNetSum > 0 ? Math.round((Math.max(0, st.net) / allNetSum) * 100) : 0;
+        const color = ACCOUNT_COLORS[idx % ACCOUNT_COLORS.length];
+        return `
+          <div class="acct-card">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center" style="gap:8px;min-width:0;">
+                <span style="width:10px;height:10px;border-radius:99px;background:${color};flex-shrink:0;"></span>
+                <span style="font-weight:700;font-size:14px;" class="truncate">${acct}</span>
+              </div>
+              <span style="font-size:11px;padding:2px 8px;border-radius:99px;background:#fff;border:1px solid #e2e8f0;color:#475569;flex-shrink:0;">${st.months}个月</span>
+            </div>
+            <div class="flex flex-col" style="gap:5px;font-size:12px;">
+              <div class="flex justify-between"><span class="c-slate">累计毛收入</span><span class="tabular-nums" style="font-weight:600;">${fmtMoney(st.gross)}</span></div>
+              <div class="flex justify-between"><span class="c-slate">累计投流</span><span class="tabular-nums" style="font-weight:600;">${fmtMoney(st.spend)}</span></div>
+              <div class="flex justify-between"><span class="c-slate">直接净收入</span><span class="tabular-nums c-indigo" style="font-weight:700;">${fmtMoney(st.net)}</span></div>
+              <div class="flex justify-between"><span class="c-slate">整体 ROI</span><span class="tabular-nums c-emerald" style="font-weight:700;">${roi}</span></div>
+            </div>
+            <div>
+              <div class="flex justify-between" style="font-size:11px;color:#64748b;margin-bottom:4px;">
+                <span>直接净利占比</span><span>${share}%</span>
+              </div>
+              <div style="width:100%;height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;">
+                <div style="height:100%;width:${share}%;background:${color};border-radius:99px;"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderLedger() {
+      const state = getActiveData();
+      const mFilter = document.getElementById('ledger-month-filter').value;
+      const aFilter = document.getElementById('ledger-account-filter').value;
+      const tbody = document.getElementById('ledger-tbody');
+      const tfoot = document.getElementById('ledger-tfoot');
+
+      let html = '';
+      let sumGross = 0, sumSpend = 0, sumNet = 0, sumRebate = 0;
+
+      MONTHS.forEach(m => {
+        if (mFilter !== 'ALL' && m !== mFilter) return;
+        const mData = state.months[m];
+        const rows = mData.rows.filter(r => aFilter === 'ALL' || r.account === aFilter);
+        if (rows.length === 0) return;
+
+        const mGrossAll = mData.rows.reduce((acc, r) => acc + (r.gross || 0), 0);
+        const mSpendAll = mData.rows.reduce((acc, r) => acc + (r.spend || 0), 0);
+        const monthNetAll = mGrossAll - mSpendAll;
+        const monthRebate = mData.rebate || 0;
+        const monthActual = monthNetAll + monthRebate;
+        const rebateRateStr = mSpendAll > 0 && mData.rebate !== null ? ((monthRebate / mSpendAll) * 100).toFixed(1) + '%' : '—';
+        const compRoiStr = mSpendAll > 0 ? ((mGrossAll + monthRebate) / mSpendAll).toFixed(2) : '—';
+
+        if (aFilter === 'ALL') sumRebate += monthRebate;
+
+        rows.forEach((r, idx) => {
+          const g = r.gross;
+          const s = r.spend;
+          const n = (g !== null || s !== null) ? ((g || 0) - (s || 0)) : null;
+          sumGross += (g || 0);
+          sumSpend += (s || 0);
+          sumNet += (n || 0);
+
+          const roiStr = fmtRoi(g, s);
+          const roiNum = Number(roiStr);
+          const roiClass = !Number.isNaN(roiNum)
+            ? (roiNum >= 2 ? 'roi-high' : (roiNum >= 1 ? 'roi-mid' : 'roi-low'))
+            : 'roi-na';
+
+          html += `<tr>`;
+          html += `<td style="font-weight:500;color:#334155;">${m}</td>`;
+          html += `<td style="font-weight:600;color:#0f172a;">${r.account}</td>`;
+          html += `<td class="text-right">
+            <input type="number" min="0" step="1" value="${fmtNum(g)}" placeholder="待填"
+              data-month="${m}" data-account="${r.account}" data-field="gross"
+              class="ledger-input tabular-nums" />
+          </td>`;
+          html += `<td class="text-right">
+            <input type="number" min="0" step="1" value="${fmtNum(s)}" placeholder="待填"
+              data-month="${m}" data-account="${r.account}" data-field="spend"
+              class="ledger-input tabular-nums" />
+          </td>`;
+          html += `<td class="text-right tabular-nums ${n !== null && n < 0 ? 'c-rose' : ''}" style="font-weight:500;">${n !== null ? fmtMoney(n) : '—'}</td>`;
+          html += `<td class="text-right"><span class="badge-roi tabular-nums ${roiClass}">${roiStr}</span></td>`;
+
+          if (idx === 0) {
+            html += `<td class="text-right rebate-cell" rowspan="${rows.length}">
+              ${aFilter === 'ALL'
+                ? `<div class="flex flex-col items-end" style="gap:2px;">
+                    <input type="number" min="0" step="1" value="${fmtNum(mData.rebate)}" placeholder="待填"
+                      data-month="${m}" data-field="rebate"
+                      class="rebate-input tabular-nums c-emerald" style="font-weight:600;" />
+                    <span style="font-size:11px;color:#059669;padding-right:8px;" class="tabular-nums">返点率 ${rebateRateStr}</span>
+                  </div>`
+                : '<span style="font-size:12px;color:#94a3b8;">全账号可见</span>'}
+            </td>`;
+            html += `<td class="text-right actual-cell" rowspan="${rows.length}">
+              ${aFilter === 'ALL'
+                ? `<div class="flex flex-col items-end" style="gap:2px;">
+                    <span class="tabular-nums c-indigo-dark" style="font-weight:700;">${fmtMoney(monthActual)}</span>
+                    <span style="font-size:11px;color:#4f46e5;" class="tabular-nums">综合ROI ${compRoiStr}</span>
+                  </div>`
+                : '—'}
+            </td>`;
+          }
+
+          html += `<td class="text-center">
+            <button type="button" class="btn-edit-month" data-month="${m}" style="border:none;background:none;color:#4f46e5;font-size:12px;cursor:pointer;">编辑本月</button>
+          </td>`;
+          html += `</tr>`;
+        });
+      });
+
+      tbody.innerHTML = html || `<tr><td colspan="9" class="text-center" style="padding:32px;color:#94a3b8;">暂无匹配记录</td></tr>`;
+
+      const totalRoi = sumSpend > 0 ? (sumGross / sumSpend).toFixed(2) : '—';
+      const totalRebateRate = (aFilter === 'ALL' && sumSpend > 0) ? ((sumRebate / sumSpend) * 100).toFixed(1) + '%' : '—';
+      const totalCompRoi = (aFilter === 'ALL' && sumSpend > 0) ? ((sumGross + sumRebate) / sumSpend).toFixed(2) : '—';
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="2">筛选汇总</td>
+          <td class="text-right tabular-nums">${fmtMoney(sumGross)}</td>
+          <td class="text-right tabular-nums">${fmtMoney(sumSpend)}</td>
+          <td class="text-right tabular-nums">${fmtMoney(sumNet)}</td>
+          <td class="text-right tabular-nums">${totalRoi}</td>
+          <td class="text-right tabular-nums">${aFilter === 'ALL' ? `${fmtMoney(sumRebate)} <span style="font-size:11px;font-weight:400;color:#6ee7b7;">(${totalRebateRate})</span>` : '—'}</td>
+          <td class="text-right tabular-nums">${aFilter === 'ALL' ? `${fmtMoney(sumNet + sumRebate)} <span style="font-size:11px;font-weight:400;color:#a5b4fc;">(ROI ${totalCompRoi})</span>` : '—'}</td>
+          <td></td>
+        </tr>
+      `;
+    }
+
+    function updateSimulator() {
+      const spend = Number(document.getElementById('sim-spend').value) || 0;
+      const roi = Number(document.getElementById('sim-roi').value) || 0;
+      const rate = Number(document.getElementById('sim-rebate-rate').value) || 0;
+
+      const gross = Math.round(spend * roi);
+      const net = gross - spend;
+      const rebate = Math.round(spend * (rate / 100));
+      const total = net + rebate;
+      const compRoi = spend > 0 ? ((gross + rebate) / spend).toFixed(2) : '0.00';
+
+      document.getElementById('sim-spend-val').textContent = fmtMoney(spend);
+      document.getElementById('sim-roi-val').textContent = roi.toFixed(2);
+      document.getElementById('sim-rebate-rate-val').textContent = rate + '%';
+      document.getElementById('sim-out-gross').textContent = fmtMoney(gross);
+      document.getElementById('sim-out-net').textContent = fmtMoney(net);
+      document.getElementById('sim-out-rebate').textContent = fmtMoney(rebate);
+      document.getElementById('sim-out-total').textContent = `${compRoi} / ${fmtMoney(total)}`;
+    }
+
+    function openEntryModal(month) {
+      document.getElementById('modal-month-select').value = month || '12月';
+      renderEntryModalFields();
+      document.getElementById('entry-modal').classList.remove('hidden');
+    }
+
+    function renderEntryModalFields() {
+      const state = getActiveData();
+      const m = document.getElementById('modal-month-select').value;
+      const mData = state.months[m];
+      document.getElementById('modal-rebate-input').value = mData.rebate !== null ? mData.rebate : '';
+
+      const container = document.getElementById('modal-accounts-container');
+      container.innerHTML = mData.rows.map(r => `
+        <div style="padding:12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;">
+          <div style="font-size:12px;font-weight:700;margin-bottom:8px;">${r.account}</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label style="display:block;font-size:11px;color:#64748b;margin-bottom:4px;">毛收入 (元)</label>
+              <input type="number" min="0" step="1" data-modal-acct="${r.account}" data-modal-field="gross" value="${fmtNum(r.gross)}" placeholder="留空表示待填" class="input-ctrl tabular-nums" />
+            </div>
+            <div>
+              <label style="display:block;font-size:11px;color:#64748b;margin-bottom:4px;">投流费用 (元)</label>
+              <input type="number" min="0" step="1" data-modal-acct="${r.account}" data-modal-field="spend" value="${fmtNum(r.spend)}" placeholder="留空表示待填" class="input-ctrl tabular-nums" />
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function closeEntryModal() {
+      document.getElementById('entry-modal').classList.add('hidden');
+    }
+
+    function renderManageAccountsList() {
+      const state = getActiveData();
+      const list = document.getElementById('manage-accounts-list');
+      list.innerHTML = state.accounts.map(acct => `
+        <div class="flex items-center justify-between" style="padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;">
+          <span style="font-size:13px;font-weight:600;">${acct}</span>
+          <button type="button" data-del-acct="${acct}" class="btn-del-acct btn-danger-outline">移除账号</button>
+        </div>
+      `).join('');
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.setAttribute('aria-selected', btn.dataset.tab === tabName ? 'true' : 'false');
+      });
+      ['dashboard', 'ledger', 'tools'].forEach(p => {
+        document.getElementById(`panel-${p}`).classList.toggle('hidden', p !== tabName);
+      });
+      if (tabName === 'dashboard') renderDashboard();
+      if (tabName === 'ledger') renderLedger();
+    }
+
+    function refreshAll() {
+      saveState();
+      populateSelects();
+      renderDashboard();
+      renderLedger();
+    }
+
+    // Event Listeners
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById('year-select').addEventListener('change', e => {
+      appState.activeYear = e.target.value;
+      refreshAll();
+      showToast(`已切换至 ${appState.activeYear} 年台账`);
+    });
+
+    document.getElementById('dash-account-filter').addEventListener('change', renderDashboard);
+    document.getElementById('dash-range-filter').addEventListener('change', renderDashboard);
+    document.getElementById('ledger-month-filter').addEventListener('change', renderLedger);
+    document.getElementById('ledger-account-filter').addEventListener('change', renderLedger);
+
+    document.getElementById('ledger-tbody').addEventListener('change', e => {
+      const state = getActiveData();
+      const target = e.target;
+      if (target.classList.contains('ledger-input')) {
+        const m = target.dataset.month;
+        const acct = target.dataset.account;
+        const field = target.dataset.field;
+        const val = target.value.trim() === '' ? null : Number(target.value);
+        const row = state.months[m].rows.find(r => r.account === acct);
+        if (row) {
+          row[field] = val;
+          saveState();
+          renderLedger();
+          renderDashboard();
+          showToast(`已更新 ${m} · ${acct} 数据`);
+        }
+      } else if (target.classList.contains('rebate-input')) {
+        const m = target.dataset.month;
+        const val = target.value.trim() === '' ? null : Number(target.value);
+        state.months[m].rebate = val;
+        saveState();
+        renderLedger();
+        renderDashboard();
+        showToast(`已更新 ${m} 马登返投流`);
+      }
+    });
+
+    document.getElementById('ledger-tbody').addEventListener('click', e => {
+      const btn = e.target.closest('.btn-edit-month');
+      if (btn) openEntryModal(btn.dataset.month);
+    });
+
+    document.getElementById('btn-quick-entry-top').addEventListener('click', () => openEntryModal('12月'));
+    document.getElementById('btn-open-entry-modal').addEventListener('click', () => openEntryModal('12月'));
+    document.getElementById('modal-month-select').addEventListener('change', renderEntryModalFields);
+    document.getElementById('btn-close-entry-modal').addEventListener('click', closeEntryModal);
+    document.getElementById('btn-cancel-entry-modal').addEventListener('click', closeEntryModal);
+
+    document.getElementById('btn-save-entry-modal').addEventListener('click', () => {
+      const state = getActiveData();
+      const m = document.getElementById('modal-month-select').value;
+      const rebateRaw = document.getElementById('modal-rebate-input').value.trim();
+      state.months[m].rebate = rebateRaw === '' ? null : Number(rebateRaw);
+
+      document.querySelectorAll('#modal-accounts-container input').forEach(inp => {
+        const acct = inp.dataset.modalAcct;
+        const field = inp.dataset.modalField;
+        const val = inp.value.trim() === '' ? null : Number(inp.value);
+        const row = state.months[m].rows.find(r => r.account === acct);
+        if (row) row[field] = val;
+      });
+      closeEntryModal();
+      refreshAll();
+      showToast(`已保存 ${m} 全部数据`);
+    });
+
+    document.getElementById('btn-add-account').addEventListener('click', () => {
+      document.getElementById('new-account-name').value = '';
+      document.getElementById('account-modal').classList.remove('hidden');
+    });
+    const closeAcctModal = () => document.getElementById('account-modal').classList.add('hidden');
+    document.getElementById('btn-close-account-modal').addEventListener('click', closeAcctModal);
+    document.getElementById('btn-cancel-account-modal').addEventListener('click', closeAcctModal);
+    document.getElementById('btn-save-account-modal').addEventListener('click', () => {
+      const state = getActiveData();
+      const name = document.getElementById('new-account-name').value.trim();
+      const startMonth = document.getElementById('new-account-start-month').value;
+      if (!name) { showToast('请输入账号名称'); return; }
+      if (state.accounts.includes(name)) { showToast('该账号已存在'); return; }
+
+      state.accounts.push(name);
+      const startIdx = MONTHS.indexOf(startMonth);
+      MONTHS.slice(startIdx).forEach(m => {
+        state.months[m].rows.push({ account: name, gross: null, spend: null });
+      });
+      closeAcctModal();
+      refreshAll();
+      showToast(`已新增账号「${name}」`);
+    });
+
+    document.getElementById('btn-manage-accounts').addEventListener('click', () => {
+      renderManageAccountsList();
+      document.getElementById('manage-accounts-modal').classList.remove('hidden');
+    });
+    const closeManageAccounts = () => document.getElementById('manage-accounts-modal').classList.add('hidden');
+    document.getElementById('btn-close-manage-accounts').addEventListener('click', closeManageAccounts);
+    document.getElementById('btn-done-manage-accounts').addEventListener('click', closeManageAccounts);
+    document.getElementById('manage-accounts-list').addEventListener('click', e => {
+      const btn = e.target.closest('.btn-del-acct');
+      if (!btn) return;
+      const state = getActiveData();
+      if (state.accounts.length <= 1) {
+        showToast('至少需要保留 1 个账号');
+        return;
+      }
+      const acct = btn.dataset.delAcct;
+      state.accounts = state.accounts.filter(a => a !== acct);
+      MONTHS.forEach(m => {
+        state.months[m].rows = state.months[m].rows.filter(r => r.account !== acct);
+      });
+      renderManageAccountsList();
+      refreshAll();
+      showToast(`已移除账号「${acct}」`);
+    });
+
+    document.getElementById('btn-add-year').addEventListener('click', () => {
+      const maxYear = Math.max(...Object.keys(appState.years).map(Number));
+      document.getElementById('new-year-input').value = maxYear + 1;
+      document.getElementById('year-modal').classList.remove('hidden');
+    });
+    const closeYearModal = () => document.getElementById('year-modal').classList.add('hidden');
+    document.getElementById('btn-close-year-modal').addEventListener('click', closeYearModal);
+    document.getElementById('btn-cancel-year-modal').addEventListener('click', closeYearModal);
+    document.getElementById('btn-save-year-modal').addEventListener('click', () => {
+      const y = document.getElementById('new-year-input').value.trim();
+      if (!y || Number.isNaN(Number(y))) { showToast('请输入有效年份'); return; }
+      if (appState.years[y]) {
+        appState.activeYear = y;
+        closeYearModal();
+        refreshAll();
+        showToast(`已切换至 ${y} 年`);
+        return;
+      }
+      const baseAccounts = [...getActiveData().accounts];
+      const monthsObj = {};
+      MONTHS.forEach(m => {
+        monthsObj[m] = {
+          rebate: null,
+          rows: baseAccounts.map(a => ({ account: a, gross: null, spend: null }))
+        };
+      });
+      appState.years[y] = { accounts: baseAccounts, months: monthsObj };
+      appState.activeYear = y;
+      closeYearModal();
+      refreshAll();
+      showToast(`已创建 ${y} 年台账`);
+    });
+
+    ['sim-spend', 'sim-roi', 'sim-rebate-rate'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateSimulator);
+    });
+    document.getElementById('btn-apply-sim').addEventListener('click', () => {
+      const state = getActiveData();
+      const m = document.getElementById('sim-month').value;
+      const acct = document.getElementById('sim-account').value;
+      const spend = Number(document.getElementById('sim-spend').value) || 0;
+      const roi = Number(document.getElementById('sim-roi').value) || 0;
+      const gross = Math.round(spend * roi);
+      const row = state.months[m].rows.find(r => r.account === acct);
+      if (row) {
+        row.gross = gross;
+        row.spend = spend;
+      } else {
+        state.months[m].rows.push({ account: acct, gross, spend });
+      }
+      refreshAll();
+      showToast(`已将测算数据填入 ${m} · ${acct}`);
+    });
+
+    document.getElementById('file-import-xlsx').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (!window.XLSX) {
+        showToast('Excel 解析库尚未加载（可能处于离线环境），请使用 JSON 导入');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const data = new Uint8Array(ev.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
+          if (rows.length < 2) { showToast('表格内容为空'); return; }
+
+          const header = rows[0].map(h => String(h || '').trim());
+          const idxM = header.findIndex(h => h.includes('月份'));
+          const idxA = header.findIndex(h => h.includes('账号'));
+          const idxG = header.findIndex(h => h.includes('毛收入'));
+          const idxS = header.findIndex(h => h.includes('投流费用'));
+          const idxR = header.findIndex(h => h.includes('返投流'));
+
+          if (idxM < 0 || idxA < 0 || idxG < 0 || idxS < 0) {
+            showToast('未识别到标准列名（月份/账号/毛收入/投流费用）');
+            return;
+          }
+
+          const newMonths = {};
+          MONTHS.forEach(m => { newMonths[m] = { rebate: null, rows: [] }; });
+          const acctSet = new Set();
+          let currentMonth = null;
+
+          for (let i = 1; i < rows.length; i++) {
+            const row = rows[i];
+            const rawM = row[idxM] ? String(row[idxM]).trim() : null;
+            if (rawM && MONTHS.includes(rawM)) currentMonth = rawM;
+            if (rawM && (rawM.includes('统计') || rawM.includes('汇总'))) break;
+
+            const acct = row[idxA] ? String(row[idxA]).trim() : null;
+            if (!currentMonth || !acct || acct === '-') continue;
+
+            acctSet.add(acct);
+            const g = row[idxG] !== null && row[idxG] !== '' ? Number(row[idxG]) : null;
+            const s = row[idxS] !== null && row[idxS] !== '' ? Number(row[idxS]) : null;
+            newMonths[currentMonth].rows.push({ account: acct, gross: Number.isNaN(g) ? null : g, spend: Number.isNaN(s) ? null : s });
+
+            if (idxR >= 0 && row[idxR] !== null && row[idxR] !== '') {
+              const rVal = Number(row[idxR]);
+              if (!Number.isNaN(rVal)) newMonths[currentMonth].rebate = rVal;
+            }
+          }
+
+          appState.years[appState.activeYear] = {
+            accounts: Array.from(acctSet),
+            months: newMonths
+          };
+          refreshAll();
+          showToast(`已从 ${file.name} 导入数据到 ${appState.activeYear} 年`);
+        } catch (err) {
+          showToast('解析 Excel 失败，请检查文件格式');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      const state = getActiveData();
+      const lines = ['月份,账号名称,毛收入,投流费用,净收入,直接ROI,马登返投流,当月实际收入'];
+      MONTHS.forEach(m => {
+        const mData = state.months[m];
+        const mNet = mData.rows.reduce((acc, r) => acc + ((r.gross || 0) - (r.spend || 0)), 0);
+        const mActual = mNet + (mData.rebate || 0);
+        mData.rows.forEach((r, idx) => {
+          const g = r.gross ?? '';
+          const s = r.spend ?? '';
+          const n = (r.gross !== null || r.spend !== null) ? ((r.gross || 0) - (r.spend || 0)) : '';
+          const roi = fmtRoi(r.gross, r.spend);
+          const reb = idx === 0 ? (mData.rebate ?? '') : '';
+          const act = idx === 0 ? mActual : '';
+          lines.push(`${m},${r.account},${g},${s},${n},${roi === '—' ? '' : roi},${reb},${act}`);
+        });
+      });
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${appState.activeYear}_账号收支统计_导出.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV 已导出');
+    });
+
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `账号收支多年度备份.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('JSON 备份已导出');
+    });
+
+    document.getElementById('file-import-json').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (parsed && parsed.years && parsed.activeYear) {
+            appState = parsed;
+            refreshAll();
+            showToast('多年度备份数据已恢复');
+          } else if (parsed && parsed.months && Array.isArray(parsed.accounts)) {
+            appState.years[appState.activeYear] = parsed;
+            refreshAll();
+            showToast(`已将备份恢复至 ${appState.activeYear} 年`);
+          } else {
+            showToast('JSON 格式不匹配');
+          }
+        } catch (err) {
+          showToast('读取 JSON 失败');
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('btn-reset-default').addEventListener('click', () => {
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    });
+    const closeConfirm = () => document.getElementById('confirm-modal').classList.add('hidden');
+    document.getElementById('btn-cancel-confirm').addEventListener('click', closeConfirm);
+    document.getElementById('btn-ok-confirm').addEventListener('click', async () => {
+      if (useServerDb) {
+        try {
+          const res = await fetch('/api/reset', { method: 'POST' });
+          if (res.ok) appState = await res.json();
+        } catch (e) {
+          appState = cloneDefaultState();
+        }
+      } else {
+        appState = cloneDefaultState();
+      }
+      closeConfirm();
+      refreshAll();
+      showToast('已恢复初始 2026.xlsx 数据');
+    });
+
+    // Init
+    populateSelects();
+    renderDashboard();
+    renderLedger();
+    updateSimulator();
+    initServerDb();
+  </script>
+</body>
+</html>

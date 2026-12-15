@@ -1,0 +1,9 @@
+services:
+  workbench:
+    build: .
+    container_name: account-workbench
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./data:/app/data
