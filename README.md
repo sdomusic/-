@@ -1,31 +1,17 @@
-# 账号收支统计工作台 (Docker + SQLite 版)
+# 账号收支统计工作台 (Docker + SQLite + TG 夜间自动备份)
 
-基于 Python 原生标准库与 SQLite 数据库构建，通过 Docker Volume 持久化数据，方便跨机器部署与后续迭代。
+## 功能亮点
+- **SQLite 持久化**：数据保存在 `./data/workbench.db`，容器重建不丢失。
+- **Web 一键备份与恢复**：在网页「测算与工具」中可直接下载 `.zip` 完整备份（含 `workbench.db` + JSON 快照），并支持上传 `.zip` 或 `.db` 一键恢复。
+- **每天夜间自动打包发到 Telegram**：内置后台定时任务（默认每天凌晨 `03:00` 北京时间），自动热备份并打包成 `.zip` 发送到你的 Telegram 机器人。
 
-## 1. 推送到你的 GitHub 仓库
-解压后进入项目目录，执行以下命令推送到你的 GitHub：
-
+## 1. 部署启动
 ```bash
-git init
-git add .
-git commit -m "feat: 初始化账号收支统计工作台 Docker 版"
-git branch -M main
-git remote add origin https://github.com/<你的用户名>/<你的仓库名>.git
-git push -u origin main
-```
-
-## 2. 本地或服务器 Docker 部署
-```bash
-git clone https://github.com/<你的用户名>/<你的仓库名>.git
-cd <你的仓库名>
 docker compose up -d --build
 ```
-启动后在浏览器访问：`http://localhost:8765`
+访问 `http://localhost:8765` 即可使用。
 
-## 3. 数据持久化与后续迭代
-- 数据库文件保存在宿主机当前目录的 `./data/workbench.db` 中（已在 `.gitignore` 中排除，不会泄露隐私数据到 GitHub）。
-- 后续修改代码并推送后，只需执行：
-  ```bash
-  git pull && docker compose up -d --build
-  ```
-  容器重建后 `./data/workbench.db` 中的历史数据会完整保留。
+## 2. 配置 Telegram 夜间自动备份
+支持以下任意一种方式：
+- **方式 A（推荐，直接在网页配置）**：打开工作台 →「测算与工具」→「Telegram 夜间自动备份」，填入 **Bot Token**、**Chat ID** 和备份时间，勾选「启用定时」并点击「保存设置」，可点「立即发送一次到 TG」测试。
+- **方式 B（通过环境变量）**：在 `docker-compose.yml` 中填入 `TG_BOT_TOKEN`、`TG_CHAT_ID` 和 `BACKUP_TIME=03:00` 后重启容器。

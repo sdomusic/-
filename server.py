@@ -1,9 +1,17 @@
+import datetime
 import http.server
+import io
 import json
 import os
+import shutil
 import sqlite3
+import tempfile
 import threading
-import webbrowser
+import time
+import urllib.error
+import urllib.request
+import uuid
+import zipfile
 from urllib.parse import urlparse
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -31,6 +39,23 @@ DEFAULT_2026 = {
         "12月": {"rebate": None, "rows": [{"account": "是彬彬呀", "gross": None, "spend": None}, {"account": "彬哥有财", "gross": None, "spend": None}, {"account": "闫如玉", "gross": None, "spend": None}]},
     },
 }
+
+
+def get_meta(key, default=""):
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute("SELECT value FROM app_meta WHERE key = ?", (key,))
+    row = cur.fetchone()
+    conn.close()
+    return row[0] if row else default
+
+
+def set_meta(key, value):
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)", (key, str(value)))
+    conn.commit()
+    conn.close()
 
 
 def init_db():
@@ -131,6 +156,149 @@ def read_state_from_db():
     return {"activeYear": active_year, "years": years}
 
 
+def create_backup_zip_bytes():
+    """Creates an online-consistent zip containing workbench.db and state_snapshot.json."""
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
+        tmp_db_path = tmp.name
+    try:
+        src_conn = sqlite3.connect(DB_PATH)
+        dst_conn = sqlite3.connect(tmp_db_path)
+        src_conn.backup(dst_conn)
+        dst_conn.close()
+        src_conn.close()
+
+        state_json = json.dumps(read_state_from_db(), ensure_ascii=False, indent=2).encode("utf-8")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.write(tmp_db_path, arcname="workbench.db")
+            zf.writestr("state_snapshot.json", state_json)
+        return buf.getvalue()
+    finally:
+        if os.path.exists(tmp_db_path):
+            os.remove(tmp_db_path)
+
+
+def restore_from_bytes(raw_bytes):
+    """Restores workbench.db from an uploaded .zip (with workbench.db or state_snapshot.json) or raw .db file."""
+    with tempfile.NamedTemporaryFile(suffix=".tmp", delete=False) as tmp:
+        tmp_path = tmp.name
+    try:
+        if raw_bytes[:4] == b"PK\x03\x04":
+            with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
+                names = zf.namelist()
+                if "workbench.db" in names:
+                    with open(tmp_path, "wb") as f:
+                        f.write(zf.read("workbench.db"))
+                elif "state_snapshot.json" in names:
+                    state = json.loads(zf.read("state_snapshot.json").decode("utf-8"))
+                    conn = sqlite3.connect(DB_PATH)
+                    write_state_to_db(conn, state)
+                    conn.commit()
+                    conn.close()
+                    return read_state_from_db()
+                else:
+                    raise ValueError("压缩包内未找到 workbench.db 或 state_snapshot.json")
+        else:
+            with open(tmp_path, "wb") as f:
+                f.write(raw_bytes)
+
+        # Validate SQLite integrity & required tables
+        test_conn = sqlite3.connect(tmp_path)
+        cur = test_conn.cursor()
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        tables = {r[0] for r in cur.fetchall()}
+        test_conn.close()
+        if not {"year_accounts", "monthly_records"}.issubset(tables):
+            raise ValueError("无效的工作台数据库文件")
+
+        shutil.copyfile(tmp_path, DB_PATH)
+        return read_state_from_db()
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+
+def get_tg_config():
+    return {
+        "botToken": get_meta("tg_bot_token", os.environ.get("TG_BOT_TOKEN", "")),
+        "chatId": get_meta("tg_chat_id", os.environ.get("TG_CHAT_ID", "")),
+        "backupTime": get_meta("tg_backup_time", os.environ.get("BACKUP_TIME", "03:00")),
+        "enabled": get_meta("tg_enabled", "1" if os.environ.get("TG_BOT_TOKEN") else "0") == "1",
+        "lastBackupDate": get_meta("tg_last_backup_date", ""),
+        "lastBackupStatus": get_meta("tg_last_backup_status", "尚未执行"),
+    }
+
+
+def send_backup_to_telegram(bot_token, chat_id, caption_prefix="夜间自动备份"):
+    if not bot_token or not chat_id:
+        raise ValueError("请先配置 Telegram Bot Token 和 Chat ID")
+
+    zip_bytes = create_backup_zip_bytes()
+    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    filename = f"workbench_backup_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+    caption = f"📦 账号收支工作台{caption_prefix}\n🕒 时间: {now_str}\n💾 包含完整 SQLite 数据库 (workbench.db) 与 JSON 快照"
+
+    boundary = "----WebKitFormBoundary" + uuid.uuid4().hex
+    parts = []
+
+    def add_field(name, value):
+        parts.append(f"--{boundary}\r\n".encode("utf-8"))
+        parts.append(f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("utf-8"))
+        parts.append(f"{value}\r\n".encode("utf-8"))
+
+    add_field("chat_id", chat_id)
+    add_field("caption", caption)
+
+    parts.append(f"--{boundary}\r\n".encode("utf-8"))
+    parts.append(f'Content-Disposition: form-data; name="document"; filename="{filename}"\r\n'.encode("utf-8"))
+    parts.append(b"Content-Type: application/zip\r\n\r\n")
+    parts.append(zip_bytes)
+    parts.append(b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+
+    body = b"".join(parts)
+    url = f"https://api.telegram.org/bot{bot_token}/sendDocument"
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}", "Content-Length": str(len(body))},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            res_data = json.loads(resp.read().decode("utf-8"))
+            if not res_data.get("ok"):
+                raise RuntimeError(res_data.get("description", "Telegram API 返回失败"))
+            set_meta("tg_last_backup_status", f"成功 ({now_str})")
+            return res_data
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        set_meta("tg_last_backup_status", f"失败: {err_body[:80]}")
+        raise RuntimeError(f"Telegram 请求失败 ({e.code}): {err_body}")
+    except Exception as e:
+        set_meta("tg_last_backup_status", f"失败: {str(e)[:80]}")
+        raise
+
+
+def backup_scheduler_loop():
+    while True:
+        try:
+            cfg = get_tg_config()
+            if cfg["enabled"] and cfg["botToken"] and cfg["chatId"]:
+                now = datetime.datetime.now()
+                today_str = now.strftime("%Y-%m-%d")
+                hhmm = now.strftime("%H:%M")
+                if hhmm == cfg["backupTime"] and cfg["lastBackupDate"] != today_str:
+                    set_meta("tg_last_backup_date", today_str)
+                    try:
+                        send_backup_to_telegram(cfg["botToken"], cfg["chatId"], "夜间自动备份")
+                    except Exception as e:
+                        print(f"[Backup Scheduler] 发送 Telegram 失败: {e}", flush=True)
+        except Exception as e:
+            print(f"[Backup Scheduler] 异常: {e}", flush=True)
+        time.sleep(25)
+
+
 class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
     def _send_json(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -152,6 +320,18 @@ class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(data)
         elif parsed.path == "/api/state":
             self._send_json(200, read_state_from_db())
+        elif parsed.path == "/api/backup":
+            zip_bytes = create_backup_zip_bytes()
+            fname = f"account_workbench_backup_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+            self.send_header("Content-Length", str(len(zip_bytes)))
+            self.end_headers()
+            self.wfile.write(zip_bytes)
+        elif parsed.path == "/api/tg-config":
+            cfg = get_tg_config()
+            self._send_json(200, cfg)
         else:
             self.send_error(404, "Not Found")
 
@@ -176,6 +356,29 @@ class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
             conn.commit()
             conn.close()
             self._send_json(200, default_state)
+        elif parsed.path == "/api/restore":
+            try:
+                restored_state = restore_from_bytes(raw)
+                self._send_json(200, {"ok": True, "state": restored_state})
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+        elif parsed.path == "/api/tg-config":
+            try:
+                cfg = json.loads(raw.decode("utf-8"))
+                set_meta("tg_bot_token", cfg.get("botToken", "").strip())
+                set_meta("tg_chat_id", cfg.get("chatId", "").strip())
+                set_meta("tg_backup_time", cfg.get("backupTime", "03:00").strip() or "03:00")
+                set_meta("tg_enabled", "1" if cfg.get("enabled") else "0")
+                self._send_json(200, {"ok": True, "config": get_tg_config()})
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+        elif parsed.path == "/api/backup/telegram":
+            try:
+                cfg = get_tg_config()
+                send_backup_to_telegram(cfg["botToken"], cfg["chatId"], "手动测试备份")
+                self._send_json(200, {"ok": True, "config": get_tg_config()})
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": str(e), "config": get_tg_config()})
         else:
             self.send_error(404, "Not Found")
 
@@ -185,6 +388,8 @@ class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     init_db()
+    t = threading.Thread(target=backup_scheduler_loop, daemon=True)
+    t.start()
     server = http.server.ThreadingHTTPServer((HOST, PORT), WorkbenchHandler)
     print(f"账号收支统计工作台已启动: http://{HOST}:{PORT}", flush=True)
     print(f"SQLite 数据库文件位置: {DB_PATH}", flush=True)

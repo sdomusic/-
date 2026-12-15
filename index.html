@@ -707,6 +707,59 @@
           </div>
         </div>
       </div>
+      <!-- Database Zip Backup & Telegram Auto-Backup -->
+      <div id="db-backup-section" class="charts-row-2">
+        <div class="card flex flex-col" style="gap:14px;">
+          <div>
+            <h2 style="font-size:16px;font-weight:700;margin:0;">数据库打包备份与恢复 (.zip)</h2>
+            <p style="font-size:12px;color:#64748b;margin:4px 0 0;">在线热备份 SQLite 数据库 (workbench.db) 与 JSON 快照，支持一键恢复</p>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <button type="button" id="btn-download-zip-backup" class="export-btn">
+              <div style="font-size:13px;font-weight:600;color:#4338ca;">下载数据库备份 (.zip)</div>
+              <div style="font-size:11px;color:#64748b;margin-top:4px;">打包 workbench.db + JSON 快照</div>
+            </button>
+            <div class="upload-box neutral" style="padding:12px;">
+              <label for="file-restore-zip" style="display:block;font-size:12px;font-weight:600;color:#1e293b;margin-bottom:6px;">从备份恢复 (.zip / .db)</label>
+              <input id="file-restore-zip" type="file" accept=".zip,.db" style="font-size:11px;width:100%;" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card flex flex-col" style="gap:12px;">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 style="font-size:16px;font-weight:700;margin:0;">Telegram 夜间自动备份</h2>
+              <p style="font-size:12px;color:#64748b;margin:2px 0 0;">每天定时将数据库打包为 .zip 发送到你的 TG 机器人</p>
+            </div>
+            <label class="flex items-center" style="gap:6px;font-size:12px;font-weight:600;cursor:pointer;">
+              <input id="tg-enabled" type="checkbox" />
+              <span>启用定时</span>
+            </label>
+          </div>
+          <div style="display:grid;grid-template-columns:2fr 1.5fr 1fr;gap:10px;">
+            <div>
+              <label for="tg-bot-token" style="display:block;font-size:11px;color:#475569;margin-bottom:4px;">Bot Token</label>
+              <input id="tg-bot-token" type="password" placeholder="123456:ABC-DEF..." class="input-ctrl" />
+            </div>
+            <div>
+              <label for="tg-chat-id" style="display:block;font-size:11px;color:#475569;margin-bottom:4px;">Chat ID</label>
+              <input id="tg-chat-id" type="text" placeholder="你的数字 ID" class="input-ctrl tabular-nums" />
+            </div>
+            <div>
+              <label for="tg-backup-time" style="display:block;font-size:11px;color:#475569;margin-bottom:4px;">每天时间</label>
+              <input id="tg-backup-time" type="time" value="03:00" class="input-ctrl tabular-nums" />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between" style="gap:8px;padding-top:4px;">
+            <span id="tg-last-status" style="font-size:11px;color:#64748b;">最近备份状态：尚未执行</span>
+            <div class="flex" style="gap:8px;">
+              <button type="button" id="btn-save-tg-config" class="btn-secondary">保存设置</button>
+              <button type="button" id="btn-test-tg-backup" class="btn-primary">立即发送一次到 TG</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -1771,7 +1824,115 @@
     renderDashboard();
     renderLedger();
     updateSimulator();
-    initServerDb();
+    initServerDb().then(loadTgConfig);
+
+    async function loadTgConfig() {
+      if (!useServerDb) return;
+      try {
+        const res = await fetch('/api/tg-config');
+        if (res.ok) {
+          const cfg = await res.json();
+          document.getElementById('tg-enabled').checked = !!cfg.enabled;
+          document.getElementById('tg-bot-token').value = cfg.botToken || '';
+          document.getElementById('tg-chat-id').value = cfg.chatId || '';
+          document.getElementById('tg-backup-time').value = cfg.backupTime || '03:00';
+          document.getElementById('tg-last-status').textContent = '最近备份状态：' + (cfg.lastBackupStatus || '尚未执行');
+        }
+      } catch (e) {}
+    }
+
+    document.getElementById('btn-download-zip-backup').addEventListener('click', () => {
+      if (!useServerDb) {
+        showToast('请通过 Docker / 本地服务端访问以使用数据库打包下载');
+        return;
+      }
+      window.location.href = '/api/backup';
+    });
+
+    document.getElementById('file-restore-zip').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (!useServerDb) {
+        showToast('请通过 Docker / 本地服务端访问以恢复 .zip/.db 备份');
+        return;
+      }
+      try {
+        const buf = await file.arrayBuffer();
+        const res = await fetch('/api/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: buf
+        });
+        const data = await res.json();
+        if (res.ok && data.ok && data.state) {
+          appState = data.state;
+          saveState();
+          populateSelects();
+          renderDashboard();
+          renderLedger();
+          showToast('数据库已从备份成功恢复');
+        } else {
+          showToast('恢复失败：' + (data.error || '文件格式无效'));
+        }
+      } catch (err) {
+        showToast('上传恢复失败');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-save-tg-config').addEventListener('click', async () => {
+      if (!useServerDb) {
+        showToast('请通过 Docker / 本地服务端访问以保存 TG 定时配置');
+        return;
+      }
+      const payload = {
+        enabled: document.getElementById('tg-enabled').checked,
+        botToken: document.getElementById('tg-bot-token').value.trim(),
+        chatId: document.getElementById('tg-chat-id').value.trim(),
+        backupTime: document.getElementById('tg-backup-time').value || '03:00'
+      };
+      const res = await fetch('/api/tg-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        showToast('Telegram 定时备份设置已保存');
+      } else {
+        showToast('保存失败：' + (data.error || '未知错误'));
+      }
+    });
+
+    document.getElementById('btn-test-tg-backup').addEventListener('click', async () => {
+      if (!useServerDb) {
+        showToast('请通过 Docker / 本地服务端访问以测试 TG 发送');
+        return;
+      }
+      showToast('正在打包并发送至 Telegram...');
+      // Save current inputs first
+      await fetch('/api/tg-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: document.getElementById('tg-enabled').checked,
+          botToken: document.getElementById('tg-bot-token').value.trim(),
+          chatId: document.getElementById('tg-chat-id').value.trim(),
+          backupTime: document.getElementById('tg-backup-time').value || '03:00'
+        })
+      });
+      const res = await fetch('/api/backup/telegram', { method: 'POST' });
+      const data = await res.json();
+      if (data.config) {
+        document.getElementById('tg-last-status').textContent = '最近备份状态：' + data.config.lastBackupStatus;
+      }
+      if (res.ok && data.ok) {
+        showToast('已成功发送备份 .zip 到 Telegram！');
+      } else {
+        showToast('发送失败：' + (data.error || '请检查 Token 与 Chat ID'));
+      }
+    });
+
   </script>
 </body>
 </html>

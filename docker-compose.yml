@@ -5,5 +5,11 @@ services:
     restart: unless-stopped
     ports:
       - "8765:8765"
+    environment:
+      - TZ=Asia/Shanghai
+      # 也可以直接在网页「测算与工具」里配置并保存到数据库
+      - TG_BOT_TOKEN=${TG_BOT_TOKEN:-}
+      - TG_CHAT_ID=${TG_CHAT_ID:-}
+      - BACKUP_TIME=${BACKUP_TIME:-03:00}
     volumes:
       - ./data:/app/data
