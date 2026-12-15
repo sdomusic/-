@@ -1,3 +1,4 @@
+import base64
 import datetime
 import http.server
 import io
@@ -19,6 +20,21 @@ DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE_DIR, "data", "workbench.db
 HTML_PATH = os.path.join(BASE_DIR, "index.html")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8765"))
+APP_PASSWORD = os.environ.get("APP_PASSWORD", "").strip()
+
+
+def is_authorized(handler):
+    if not APP_PASSWORD:
+        return True
+    auth_header = handler.headers.get("Authorization", "")
+    if not auth_header.startswith("Basic "):
+        return False
+    try:
+        decoded = base64.b64decode(auth_header[6:]).decode("utf-8", errors="ignore")
+        _, pwd = decoded.split(":", 1) if ":" in decoded else ("", decoded)
+        return pwd == APP_PASSWORD
+    except Exception:
+        return False
 
 MONTHS = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
 
@@ -294,6 +310,15 @@ class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/healthz":
+            self._send_json(200, {"ok": True})
+            return
+        if not is_authorized(self):
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="account-workbench"')
+            self.end_headers()
+            self.wfile.write("需要访问密码".encode("utf-8"))
+            return
         if parsed.path in ("/", "/index.html"):
             with open(HTML_PATH, "rb") as f:
                 data = f.read()
@@ -320,6 +345,9 @@ class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
             self.send_error(404, "Not Found")
 
     def do_POST(self):
+        if not is_authorized(self):
+            self._send_json(401, {"ok": False, "error": "Unauthorized"})
+            return
         parsed = urlparse(self.path)
         length = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(length) if length > 0 else b"{}"

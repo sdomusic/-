@@ -606,25 +606,13 @@
 
         <!-- TAB 3: YEARLY SUMMARY -->
     <section id="panel-yearly" class="section-stack hidden">
-      <div class="card">
-        <div class="flex flex-wrap items-center justify-between" style="margin-bottom:14px;gap:8px;">
-          <div>
-            <h2 class="chart-title">历年实际净收入汇总</h2>
-            <p class="chart-sub" style="margin-bottom:0;">统计各年度实际净收入（含马登返点），点击年份可快速跳转查看该年看板</p>
-          </div>
+      <div class="card flex flex-col" style="gap:18px;">
+        <div>
+          <h2 class="chart-title" style="font-size:16px;">历年收益</h2>
+          <p class="chart-sub" style="margin-bottom:0;">跨年度汇总全部账号；点任意年份卡片可跳到该年总览看板</p>
         </div>
-        <div class="table-scroll">
-          <table class="ledger-table">
-            <thead>
-              <tr>
-                <th>年份</th>
-                <th class="text-right">实际净收入 (含返点)</th>
-              </tr>
-            </thead>
-            <tbody id="yearly-summary-tbody"></tbody>
-            <tfoot id="yearly-summary-tfoot"></tfoot>
-          </table>
-        </div>
+        <div id="yearly-kpi-grid" class="kpi-grid"></div>
+        <div id="yearly-cards-list" class="flex flex-col" style="gap:12px;"></div>
       </div>
     </section>
 
@@ -1268,49 +1256,104 @@
 
 
     function renderYearlySummary() {
-      const tbody = document.getElementById('yearly-summary-tbody');
-      const tfoot = document.getElementById('yearly-summary-tfoot');
-      if (!tbody || !tfoot) return;
+      const kpiEl = document.getElementById('yearly-kpi-grid');
+      const listEl = document.getElementById('yearly-cards-list');
+      if (!kpiEl || !listEl) return;
 
-      const sortedYears = Object.keys(appState.years).sort();
-      let grandActual = 0;
+      const sortedYears = Object.keys(appState.years).sort((a, b) => Number(b) - Number(a));
+      let grandGross = 0, grandSpend = 0, grandRebate = 0;
 
-      tbody.innerHTML = sortedYears.length === 0
-        ? '<tr><td colspan="2" class="text-center" style="padding:28px;color:#94a3b8;">暂无年度数据，请先在「备份与工具」导入 Excel 或新建年度</td></tr>'
-        : sortedYears.map(y => {
+      const yearStats = sortedYears.map(y => {
         const yData = appState.years[y];
-        let yGross = 0, ySpend = 0, yRebate = 0;
+        let yGross = 0, ySpend = 0, yRebate = 0, filledMonths = 0;
         MONTHS.forEach(m => {
           const mData = yData.months[m];
           if (!mData) return;
+          const hasRebate = mData.rebate !== null && mData.rebate !== undefined;
+          const hasRow = mData.rows.some(r => r.gross !== null || r.spend !== null);
+          if (hasRebate || hasRow) filledMonths++;
           yRebate += (mData.rebate || 0);
           mData.rows.forEach(r => {
             yGross += (r.gross || 0);
             ySpend += (r.spend || 0);
           });
         });
-        const yActual = (yGross - ySpend) + yRebate;
-        grandActual += yActual;
+        const yNet = yGross - ySpend;
+        const yActual = yNet + yRebate;
+        grandGross += yGross;
+        grandSpend += ySpend;
+        grandRebate += yRebate;
+        return {
+          year: y,
+          gross: yGross,
+          spend: ySpend,
+          net: yNet,
+          rebate: yRebate,
+          actual: yActual,
+          filledMonths,
+          roi: ySpend > 0 ? (yGross / ySpend).toFixed(2) : '—',
+          compRoi: ySpend > 0 ? ((yGross + yRebate) / ySpend).toFixed(2) : '—'
+        };
+      });
 
-        const isCurrent = y === appState.activeYear;
+      const grandNet = grandGross - grandSpend;
+      const grandActual = grandNet + grandRebate;
+      const gRoi = grandSpend > 0 ? (grandGross / grandSpend).toFixed(2) : '0.00';
+      const gCompRoi = grandSpend > 0 ? ((grandGross + grandRebate) / grandSpend).toFixed(2) : '0.00';
+      const gRebateRate = grandSpend > 0 ? ((grandRebate / grandSpend) * 100).toFixed(1) + '%' : '—';
+
+      const kpis = [
+        { label: '历年毛收入', val: fmtMoney(grandGross), sub: `${sortedYears.length} 个年份`, cls: '' },
+        { label: '历年投流', val: fmtMoney(grandSpend), sub: '广告消耗总计', cls: '' },
+        { label: '历年直接净收入', val: fmtMoney(grandNet), sub: '毛收入 - 投流', cls: grandNet >= 0 ? 'c-indigo' : 'c-rose' },
+        { label: '直接 / 综合 ROI', val: `${gRoi} / ${gCompRoi}`, sub: '直接ROI / 含返点综合ROI', cls: 'c-emerald' },
+        { label: '历年马登返投流', val: fmtMoney(grandRebate), sub: `平均返点率 ${gRebateRate}`, cls: 'c-emerald' },
+        { label: '历年实际总收入', val: fmtMoney(grandActual), sub: '净收入 + 返投流', cls: 'c-indigo-dark', highlight: true }
+      ];
+
+      kpiEl.innerHTML = kpis.map(k => `
+        <div class="kpi-card ${k.highlight ? 'highlight' : ''}">
+          <div class="kpi-label">${k.label}</div>
+          <div class="kpi-val tabular-nums truncate ${k.cls}">${k.val}</div>
+          <div class="kpi-sub truncate">${k.sub}</div>
+        </div>
+      `).join('');
+
+      if (yearStats.length === 0) {
+        listEl.innerHTML = '<div style="padding:36px;text-align:center;color:#94a3b8;font-size:13px;border:1px dashed #cbd5e1;border-radius:12px;">暂无年度数据，请先在「备份与工具」导入 Excel 或点击顶部新建年度。</div>';
+        return;
+      }
+
+      const maxActual = Math.max(1, ...yearStats.map(s => Math.max(0, s.actual)));
+      listEl.innerHTML = yearStats.map(st => {
+        const isCurrent = st.year === appState.activeYear;
+        const pct = Math.max(4, Math.round((Math.max(0, st.actual) / maxActual) * 100));
         return `
-          <tr style="${isCurrent ? 'background:#eef2ff;' : ''}">
-            <td>
-              <button type="button" class="btn-switch-year" data-year="${y}" style="border:none;background:none;cursor:pointer;font-weight:700;color:${isCurrent ? '#4338ca' : '#0f172a'};padding:0;font-size:13px;">
-                ${y} 年 ${isCurrent ? '<span style="font-size:11px;font-weight:500;color:#4f46e5;">(当前)</span>' : ''}
-              </button>
-            </td>
-            <td class="text-right tabular-nums c-indigo-dark" style="font-weight:700;font-size:14px;">${fmtMoney(yActual)}</td>
-          </tr>
+          <div class="btn-switch-year" data-year="${st.year}" style="border:1px solid ${isCurrent ? '#c7d2fe' : '#e2e8f0'};background:${isCurrent ? '#fafaff' : '#ffffff'};border-radius:14px;padding:18px;cursor:pointer;transition:border-color 0.15s;">
+            <div class="flex flex-wrap items-center justify-between" style="gap:8px;margin-bottom:10px;">
+              <div class="flex items-center" style="gap:10px;">
+                <span style="font-size:16px;font-weight:700;color:#0f172a;">${st.year} 年</span>
+                ${isCurrent ? '<span style="font-size:11px;padding:2px 8px;border-radius:99px;background:#eef2ff;color:#4f46e5;font-weight:600;">当前查看</span>' : ''}
+                <span style="font-size:12px;color:#64748b;">记了 ${st.filledMonths} 个月</span>
+              </div>
+              <div style="font-size:13px;color:#64748b;">
+                实际收入 <span class="tabular-nums c-indigo" style="font-size:18px;font-weight:700;margin-left:4px;">${fmtMoney(st.actual)}</span>
+              </div>
+            </div>
+            <div style="width:100%;height:7px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-bottom:14px;">
+              <div style="height:100%;width:${pct}%;background:#6366f1;border-radius:99px;"></div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;font-size:12px;">
+              <div><div class="c-slate" style="font-size:11px;">毛收入</div><div class="tabular-nums" style="font-weight:600;margin-top:2px;">${fmtMoney(st.gross)}</div></div>
+              <div><div class="c-slate" style="font-size:11px;">投流费用</div><div class="tabular-nums" style="font-weight:600;margin-top:2px;">${fmtMoney(st.spend)}</div></div>
+              <div><div class="c-slate" style="font-size:11px;">直接净收入</div><div class="tabular-nums" style="font-weight:600;margin-top:2px;">${fmtMoney(st.net)}</div></div>
+              <div><div class="c-slate" style="font-size:11px;">马登返投流</div><div class="tabular-nums" style="font-weight:600;margin-top:2px;">${fmtMoney(st.rebate)}</div></div>
+              <div><div class="c-slate" style="font-size:11px;">直接 ROI</div><div class="tabular-nums c-emerald" style="font-weight:700;margin-top:2px;">${st.roi}</div></div>
+              <div><div class="c-slate" style="font-size:11px;">综合 ROI</div><div class="tabular-nums c-emerald" style="font-weight:700;margin-top:2px;">${st.compRoi}</div></div>
+            </div>
+          </div>
         `;
       }).join('');
-
-      tfoot.innerHTML = `
-        <tr>
-          <td>全部年度总和</td>
-          <td class="text-right tabular-nums" style="color:#a5b4fc;font-size:15px;">${fmtMoney(grandActual)}</td>
-        </tr>
-      `;
     }
 
     function renderLedger() {
@@ -1486,7 +1529,7 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    document.getElementById('yearly-summary-tbody').addEventListener('click', e => {
+    document.getElementById('yearly-cards-list').addEventListener('click', e => {
       const btn = e.target.closest('.btn-switch-year');
       if (!btn) return;
       appState.activeYear = btn.dataset.year;

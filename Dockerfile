@@ -1,12 +1,18 @@
-FROM node:24-alpine
+FROM python:3.11-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata \
+    && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
+    && echo "Asia/Shanghai" > /etc/timezone \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
-ENV NODE_ENV=production PORT=8787 DATA_DIR=/data TZ=Asia/Shanghai
-COPY server.mjs ./
-COPY public ./public
-COPY seed.example.json ./
-RUN mkdir -p /data
-VOLUME ["/data"]
-EXPOSE 8787
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- "http://127.0.0.1:${PORT}/healthz" || exit 1
-CMD ["node", "server.mjs"]
+COPY server.py index.html ./
+RUN mkdir -p /app/data
+
+ENV TZ=Asia/Shanghai
+ENV HOST=0.0.0.0
+ENV PORT=8765
+ENV DB_PATH=/app/data/workbench.db
+
+EXPOSE 8765
+CMD ["python", "server.py"]
