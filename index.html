@@ -613,7 +613,7 @@
 
             <div class="upload-box">
               <label for="file-import-xlsx" style="display:block;font-size:13px;font-weight:600;color:#312e81;margin-bottom:4px;">直接导入 Excel (.xlsx / .xls)</label>
-              <p style="font-size:12px;color:#475569;margin:0 0 10px;">自动识别「月份、账号名称、毛收入、投流费用、马登返投流」列（支持合并单元格）</p>
+              <p style="font-size:12px;color:#475569;margin:0 0 10px;">自动识别文件名/表格年份，并弹窗确认导入到对应年度（不会误覆盖其他年份）</p>
               <input id="file-import-xlsx" type="file" accept=".xlsx,.xls" style="font-size:12px;" />
             </div>
 
@@ -786,6 +786,26 @@
       <div class="flex justify-end" style="gap:8px;padding-top:8px;">
         <button type="button" id="btn-cancel-confirm" class="btn-secondary">取消</button>
         <button type="button" id="btn-ok-confirm" class="btn-danger">确认恢复</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm XLSX Import Year -->
+  <div id="xlsx-import-modal" class="modal-backdrop hidden">
+    <div class="modal-card sm">
+      <div class="flex items-center justify-between">
+        <h3 style="font-size:16px;font-weight:700;margin:0;">确认导入 Excel 目标年份</h3>
+        <button type="button" id="btn-close-xlsx-modal" class="btn-icon">✕</button>
+      </div>
+      <div id="xlsx-import-summary" style="font-size:12px;color:#475569;background:#f8fafc;padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0;"></div>
+      <div>
+        <label for="xlsx-target-year" style="display:block;font-size:12px;font-weight:500;color:#475569;margin-bottom:4px;">导入到哪一年 (4位数字)</label>
+        <input id="xlsx-target-year" type="number" min="2000" max="2099" class="input-ctrl tabular-nums" />
+      </div>
+      <div id="xlsx-year-hint" style="font-size:12px;padding:8px 10px;border-radius:8px;"></div>
+      <div class="flex justify-end" style="gap:8px;padding-top:8px;">
+        <button type="button" id="btn-cancel-xlsx-modal" class="btn-secondary">取消</button>
+        <button type="button" id="btn-confirm-xlsx-modal" class="btn-primary">确认导入</button>
       </div>
     </div>
   </div>
@@ -1559,6 +1579,51 @@
       showToast(`已创建 ${y} 年台账`);
     });
 
+    let pendingXlsxImport = null;
+
+    function updateXlsxYearHint() {
+      const y = document.getElementById('xlsx-target-year').value.trim();
+      const hint = document.getElementById('xlsx-year-hint');
+      if (!y || Number.isNaN(Number(y))) {
+        hint.style.background = '#fff1f2';
+        hint.style.color = '#e11d48';
+        hint.textContent = '请输入有效的 4 位年份（如 2025）。';
+        return;
+      }
+      if (appState.years[y]) {
+        hint.style.background = '#fffbeb';
+        hint.style.color = '#b45309';
+        hint.textContent = `注意：${y} 年已存在，确认后将覆盖 ${y} 年数据（其他年份不受影响）。`;
+      } else {
+        hint.style.background = '#ecfdf5';
+        hint.style.color = '#059669';
+        hint.textContent = `将自动新建「${y} 年」台账并导入，不会影响现有的 ${appState.activeYear} 年数据。`;
+      }
+    }
+
+    const closeXlsxModal = () => {
+      document.getElementById('xlsx-import-modal').classList.add('hidden');
+      pendingXlsxImport = null;
+    };
+    document.getElementById('btn-close-xlsx-modal').addEventListener('click', closeXlsxModal);
+    document.getElementById('btn-cancel-xlsx-modal').addEventListener('click', closeXlsxModal);
+    document.getElementById('xlsx-target-year').addEventListener('input', updateXlsxYearHint);
+
+    document.getElementById('btn-confirm-xlsx-modal').addEventListener('click', () => {
+      if (!pendingXlsxImport) return;
+      const y = document.getElementById('xlsx-target-year').value.trim();
+      if (!y || y.length !== 4 || Number.isNaN(Number(y))) {
+        showToast('请输入有效的 4 位年份');
+        return;
+      }
+      appState.years[y] = pendingXlsxImport.yearData;
+      appState.activeYear = y;
+      const fname = pendingXlsxImport.fileName;
+      closeXlsxModal();
+      refreshAll();
+      showToast(`已将 ${fname} 成功导入到 ${y} 年`);
+    });
+
     document.getElementById('file-import-xlsx').addEventListener('change', e => {
       const file = e.target.files[0];
       if (!file) return;
@@ -1571,7 +1636,8 @@
         try {
           const data = new Uint8Array(ev.target.result);
           const wb = XLSX.read(data, { type: 'array' });
-          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const sheetName = wb.SheetNames[0];
+          const sheet = wb.Sheets[sheetName];
           const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
           if (rows.length < 2) { showToast('表格内容为空'); return; }
 
@@ -1591,6 +1657,7 @@
           MONTHS.forEach(m => { newMonths[m] = { rebate: null, rows: [] }; });
           const acctSet = new Set();
           let currentMonth = null;
+          let rowCount = 0;
 
           for (let i = 1; i < rows.length; i++) {
             const row = rows[i];
@@ -1605,6 +1672,7 @@
             const g = row[idxG] !== null && row[idxG] !== '' ? Number(row[idxG]) : null;
             const s = row[idxS] !== null && row[idxS] !== '' ? Number(row[idxS]) : null;
             newMonths[currentMonth].rows.push({ account: acct, gross: Number.isNaN(g) ? null : g, spend: Number.isNaN(s) ? null : s });
+            rowCount++;
 
             if (idxR >= 0 && row[idxR] !== null && row[idxR] !== '') {
               const rVal = Number(row[idxR]);
@@ -1612,17 +1680,26 @@
             }
           }
 
-          appState.years[appState.activeYear] = {
-            accounts: Array.from(acctSet),
-            months: newMonths
+          // Detect 4-digit year from filename or sheet name
+          const mFile = file.name.match(/(20\d{2})/);
+          const mSheet = sheetName.match(/(20\d{2})/);
+          const detectedYear = (mFile && mFile[1]) || (mSheet && mSheet[1]) || appState.activeYear;
+
+          pendingXlsxImport = {
+            fileName: file.name,
+            yearData: { accounts: Array.from(acctSet), months: newMonths }
           };
-          refreshAll();
-          showToast(`已从 ${file.name} 导入数据到 ${appState.activeYear} 年`);
+          document.getElementById('xlsx-import-summary').textContent =
+            `文件「${file.name}」：识别到 ${acctSet.size} 个账号、${rowCount} 条月度记录。`;
+          document.getElementById('xlsx-target-year').value = detectedYear;
+          updateXlsxYearHint();
+          document.getElementById('xlsx-import-modal').classList.remove('hidden');
         } catch (err) {
           showToast('解析 Excel 失败，请检查文件格式');
         }
       };
       reader.readAsArrayBuffer(file);
+      e.target.value = '';
     });
 
     document.getElementById('btn-export-csv').addEventListener('click', () => {
