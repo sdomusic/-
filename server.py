@@ -36,6 +36,8 @@ def is_authorized(handler):
     except Exception:
         return False
 
+FAVICON_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#4f46e5"/><path d="M16 46h32M22 40V30M32 40V18M42 40V24" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
 MONTHS = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
 
 DEFAULT_2026 = {
@@ -318,6 +320,13 @@ class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("WWW-Authenticate", 'Basic realm="account-workbench"')
             self.end_headers()
             self.wfile.write("需要访问密码".encode("utf-8"))
+            return
+        if parsed.path in ("/favicon.ico", "/favicon.svg"):
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(FAVICON_SVG)))
+            self.end_headers()
+            self.wfile.write(FAVICON_SVG)
             return
         if parsed.path in ("/", "/index.html"):
             with open(HTML_PATH, "rb") as f:
