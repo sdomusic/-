@@ -14,6 +14,10 @@ import urllib.request
 import uuid
 import zipfile
 from urllib.parse import urlparse
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:
+    ZoneInfo = None
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE_DIR, "data", "workbench.db"))
@@ -220,11 +224,34 @@ def restore_from_bytes(raw_bytes):
             os.remove(tmp_path)
 
 
+def get_now():
+    tz_name = os.environ.get("TZ", "Asia/Shanghai").strip() or "Asia/Shanghai"
+    if ZoneInfo is not None:
+        try:
+            return datetime.datetime.now(ZoneInfo(tz_name))
+        except Exception:
+            pass
+    return datetime.datetime.now()
+
+
+def normalize_backup_time(raw):
+    text = (raw or "03:00").strip()
+    if ":" not in text:
+        return "03:00"
+    parts = text.split(":", 1)
+    try:
+        hh = max(0, min(23, int(parts[0])))
+        mm = max(0, min(59, int(parts[1])))
+        return f"{hh:02d}:{mm:02d}"
+    except ValueError:
+        return "03:00"
+
+
 def get_tg_config():
     return {
         "botToken": get_meta("tg_bot_token", os.environ.get("TG_BOT_TOKEN", "")),
         "chatId": get_meta("tg_chat_id", os.environ.get("TG_CHAT_ID", "")),
-        "backupTime": get_meta("tg_backup_time", os.environ.get("BACKUP_TIME", "03:00")),
+        "backupTime": normalize_backup_time(get_meta("tg_backup_time", os.environ.get("BACKUP_TIME", "03:00"))),
         "enabled": get_meta("tg_enabled", "1" if os.environ.get("TG_BOT_TOKEN") else "0") == "1",
         "lastBackupDate": get_meta("tg_last_backup_date", ""),
         "lastBackupStatus": get_meta("tg_last_backup_status", "尚未执行"),
@@ -236,8 +263,9 @@ def send_backup_to_telegram(bot_token, chat_id, caption_prefix="夜间自动备�
         raise ValueError("请先配置 Telegram Bot Token 和 Chat ID")
 
     zip_bytes = create_backup_zip_bytes()
-    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    filename = f"workbench_backup_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+    now_dt = get_now()
+    now_str = now_dt.strftime("%Y-%m-%d %H:%M")
+    filename = f"workbench_backup_{now_dt.strftime('%Y%m%d_%H%M%S')}.zip"
     caption = f"📦 账号收支工作台{caption_prefix}\n🕒 时间: {now_str}\n💾 包含完整 SQLite 数据库 (workbench.db) 与 JSON 快照"
 
     boundary = "----WebKitFormBoundary" + uuid.uuid4().hex
@@ -283,22 +311,38 @@ def send_backup_to_telegram(bot_token, chat_id, caption_prefix="夜间自动备�
 
 
 def backup_scheduler_loop():
+    init_now = get_now()
+    init_cfg = get_tg_config()
+    print(
+        f"[Backup Scheduler] 已启动 | 当前时间: {init_now.strftime('%Y-%m-%d %H:%M:%S %Z')} | "
+        f"启用: {init_cfg['enabled']} | 计划时间: {init_cfg['backupTime']} | 上次成功日期: {init_cfg['lastBackupDate'] or '无'}",
+        flush=True,
+    )
+    last_attempt_ts = 0.0
     while True:
         try:
             cfg = get_tg_config()
             if cfg["enabled"] and cfg["botToken"] and cfg["chatId"]:
-                now = datetime.datetime.now()
+                now = get_now()
                 today_str = now.strftime("%Y-%m-%d")
                 hhmm = now.strftime("%H:%M")
-                if hhmm == cfg["backupTime"] and cfg["lastBackupDate"] != today_str:
-                    set_meta("tg_last_backup_date", today_str)
+                # Trigger within a 5-minute window starting at backupTime so restarts/slow ticks won't miss it
+                sched_h, sched_m = map(int, cfg["backupTime"].split(":"))
+                now_mins = now.hour * 60 + now.minute
+                sched_mins = sched_h * 60 + sched_m
+                in_window = 0 <= (now_mins - sched_mins) < 5
+                if in_window and cfg["lastBackupDate"] != today_str and (time.time() - last_attempt_ts) >= 60:
+                    last_attempt_ts = time.time()
+                    print(f"[Backup Scheduler] 到达计划时间 ({hhmm})，开始执行夜间自动备份...", flush=True)
                     try:
                         send_backup_to_telegram(cfg["botToken"], cfg["chatId"], "夜间自动备份")
+                        set_meta("tg_last_backup_date", today_str)
+                        print(f"[Backup Scheduler] 夜间自动备份成功 ({today_str} {hhmm})", flush=True)
                     except Exception as e:
-                        print(f"[Backup Scheduler] 发送 Telegram 失败: {e}", flush=True)
+                        print(f"[Backup Scheduler] 发送 Telegram 失败，将于窗口内重试: {e}", flush=True)
         except Exception as e:
             print(f"[Backup Scheduler] 异常: {e}", flush=True)
-        time.sleep(25)
+        time.sleep(20)
 
 
 class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
@@ -379,10 +423,21 @@ class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
         elif parsed.path == "/api/tg-config":
             try:
                 cfg = json.loads(raw.decode("utf-8"))
+                prev_time = normalize_backup_time(get_meta("tg_backup_time", "03:00"))
+                new_time = normalize_backup_time(cfg.get("backupTime", "03:00"))
+                prev_enabled = get_meta("tg_enabled", "0") == "1"
+                new_enabled = bool(cfg.get("enabled"))
                 set_meta("tg_bot_token", cfg.get("botToken", "").strip())
                 set_meta("tg_chat_id", cfg.get("chatId", "").strip())
-                set_meta("tg_backup_time", cfg.get("backupTime", "03:00").strip() or "03:00")
-                set_meta("tg_enabled", "1" if cfg.get("enabled") else "0")
+                set_meta("tg_backup_time", new_time)
+                set_meta("tg_enabled", "1" if new_enabled else "0")
+                # Reset daily lock when schedule time changes or timer is re-enabled
+                if new_time != prev_time or (new_enabled and not prev_enabled):
+                    set_meta("tg_last_backup_date", "")
+                print(
+                    f"[Backup Scheduler] 配置已更新 | 启用: {new_enabled} | 计划时间: {new_time}",
+                    flush=True,
+                )
                 self._send_json(200, {"ok": True, "config": get_tg_config()})
             except Exception as e:
                 self._send_json(400, {"ok": False, "error": str(e)})
