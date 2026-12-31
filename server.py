@@ -255,7 +255,23 @@ def get_tg_config():
         "enabled": get_meta("tg_enabled", "1" if os.environ.get("TG_BOT_TOKEN") else "0") == "1",
         "lastBackupDate": get_meta("tg_last_backup_date", ""),
         "lastBackupStatus": get_meta("tg_last_backup_status", "尚未执行"),
+        "backupPending": get_meta("tg_backup_pending", "0") == "1",
     }
+
+
+def mark_data_dirty():
+    # 数据有新增/修改/恢复后打待备份标记，次日凌晨才发；版本号防发送期间的新改动被误清
+    try:
+        version = int(get_meta("tg_data_version", "0") or "0")
+    except ValueError:
+        version = 0
+    set_meta("tg_data_version", str(version + 1))
+    set_meta("tg_backup_pending", "1")
+
+
+def clear_backup_pending_if_unchanged(version):
+    if get_meta("tg_data_version", "0") == str(version):
+        set_meta("tg_backup_pending", "0")
 
 
 def send_backup_to_telegram(bot_token, chat_id, caption_prefix="夜间自动备份"):
@@ -331,12 +347,14 @@ def backup_scheduler_loop():
                 now_mins = now.hour * 60 + now.minute
                 sched_mins = sched_h * 60 + sched_m
                 in_window = 0 <= (now_mins - sched_mins) < 5
-                if in_window and cfg["lastBackupDate"] != today_str and (time.time() - last_attempt_ts) >= 60:
+                if in_window and cfg["backupPending"] and cfg["lastBackupDate"] != today_str and (time.time() - last_attempt_ts) >= 60:
                     last_attempt_ts = time.time()
-                    print(f"[Backup Scheduler] 到达计划时间 ({hhmm})，开始执行夜间自动备份...", flush=True)
+                    version = get_meta("tg_data_version", "0")
+                    print(f"[Backup Scheduler] 到达计划时间 ({hhmm}) 且有数据变更，开始执行夜间自动备份...", flush=True)
                     try:
                         send_backup_to_telegram(cfg["botToken"], cfg["chatId"], "夜间自动备份")
                         set_meta("tg_last_backup_date", today_str)
+                        clear_backup_pending_if_unchanged(version)
                         print(f"[Backup Scheduler] 夜间自动备份成功 ({today_str} {hhmm})", flush=True)
                     except Exception as e:
                         print(f"[Backup Scheduler] 发送 Telegram 失败，将于窗口内重试: {e}", flush=True)
@@ -411,12 +429,14 @@ class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
                 write_state_to_db(conn, state)
                 conn.commit()
                 conn.close()
+                mark_data_dirty()
                 self._send_json(200, {"ok": True})
             except Exception as e:
                 self._send_json(400, {"ok": False, "error": str(e)})
         elif parsed.path == "/api/restore":
             try:
                 restored_state = restore_from_bytes(raw)
+                mark_data_dirty()
                 self._send_json(200, {"ok": True, "state": restored_state})
             except Exception as e:
                 self._send_json(400, {"ok": False, "error": str(e)})
@@ -444,7 +464,9 @@ class WorkbenchHandler(http.server.BaseHTTPRequestHandler):
         elif parsed.path == "/api/backup/telegram":
             try:
                 cfg = get_tg_config()
+                version = get_meta("tg_data_version", "0")
                 send_backup_to_telegram(cfg["botToken"], cfg["chatId"], "手动测试备份")
+                clear_backup_pending_if_unchanged(version)
                 self._send_json(200, {"ok": True, "config": get_tg_config()})
             except Exception as e:
                 self._send_json(400, {"ok": False, "error": str(e), "config": get_tg_config()})
