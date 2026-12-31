@@ -724,7 +724,7 @@
           <div class="flex items-center justify-between">
             <div>
               <h2 style="font-size:16px;font-weight:700;margin:0;">Telegram 夜间自动备份</h2>
-              <p style="font-size:12px;color:#64748b;margin:2px 0 0;">每天定时将数据库打包为 .zip 发送到你的 TG 机器人</p>
+              <p style="font-size:12px;color:#64748b;margin:2px 0 0;">有数据新增/修改时，次日凌晨将数据库打包为 .zip 发送到你的 TG 机器人；无变更不发</p>
             </div>
             <label class="flex items-center" style="gap:6px;font-size:12px;font-weight:600;cursor:pointer;">
               <input id="tg-enabled" type="checkbox" />
@@ -741,7 +741,7 @@
               <input id="tg-chat-id" type="text" placeholder="你的数字 ID" class="input-ctrl tabular-nums" />
             </div>
             <div>
-              <label for="tg-backup-time" style="display:block;font-size:11px;color:#475569;margin-bottom:4px;">每天时间</label>
+              <label for="tg-backup-time" style="display:block;font-size:11px;color:#475569;margin-bottom:4px;">备份时间</label>
               <input id="tg-backup-time" type="time" value="03:00" class="input-ctrl tabular-nums" />
             </div>
           </div>
